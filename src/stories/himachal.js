@@ -1,6 +1,6 @@
 export const IMAGES = {
-  bharmour: '/data/states/himachal/images/Bharmour.png',
-  dipping: '/data/states/himachal/images/Bharmour_goat_dipping.png',
+  bharmour: '/data/states/himachal/images/1. Where the Year Turns.png',
+  dipping: '/data/states/himachal/images/1.B_Sheep Dip.png',
   jalsu: '/data/states/himachal/images/jalsu_pass.png',
   temple: '/data/states/himachal/images/kartik_swami_temple.png',
   darcha: '/data/states/himachal/images/Darcha.jpg'
@@ -216,8 +216,11 @@ We never skip it, because one sickness on the high ground can undo a whole seaso
     routeStop: [76.5326151804133, 32.4444683599394],
     image: IMAGES.bharmour,
     secondImage: IMAGES.dipping,
-    imageCaptions: ['', ''],
-    imageCredits: ['', ''],
+    imageCaptions: [
+      'All set to go to the alpine meadows. Darcha is 100 kilometres away. We have stocked up on supplies and bags of salt for the flock!',
+      'But first the dipping site, a medicated dip for every sheep and goat of mine! One sickness on the high ground can undo a whole season.'
+    ],
+    imageCredits: ['credit:', 'credit:'],
     showLegend: true
   },
   // ----------------------------------------------------------
@@ -666,8 +669,8 @@ export const HIMACHAL_LOCATIONS = Object.freeze(
             .filter((image) => Boolean(image.src))
             .map(({ src, index }) => ({
               src,
-              caption: chapter.imageCaptions?.[index] || 'Here, sheep and goats are dipped in a medicated solution to protect the flock from disease during the migration.',
-              credit: chapter.imageCredits?.[index] || 'Credit to be supplied.'
+              caption: chapter.imageCaptions?.[index] || 'Caption to be supplied.',
+              credit: chapter.imageCredits?.[index] || 'credit:'
             })),
           audio: chapter.id === 'bharmour'
             ? {

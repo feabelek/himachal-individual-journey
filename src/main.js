@@ -1035,6 +1035,7 @@ imageViewer.innerHTML = `
       class="image-viewer-dots"
       aria-label="Image selection"
     ></div>
+    <div id="image-viewer-caption"></div>
 
   </div>
 
@@ -1068,6 +1069,8 @@ const imageViewerDots =
   imageViewer.querySelector(
     '.image-viewer-dots'
   );
+
+const imageViewerCaption = imageViewer.querySelector('#image-viewer-caption');
 
 
 const imageViewerClose =
@@ -1123,6 +1126,10 @@ function renderImageViewerImage(
 
   imageViewerImage.alt =
     image.alt;
+
+  if (imageViewerCaption) {
+    imageViewerCaption.textContent = [image.caption, image.credit].filter(Boolean).join(' · ');
+  }
 
   imageViewerCount.textContent =
     `${String(imageViewerIndex + 1).padStart(2, '0')} / ${String(imageViewerImages.length).padStart(2, '0')}`;
@@ -1321,15 +1328,15 @@ function bindStoryImages(
   chapter
 ) {
 
-  const images = [
-    chapter.image,
-    chapter.secondImage
-  ].filter(Boolean).map(
-    (src, index) => ({
-      src,
-      alt: `${chapter.location} image ${index + 1}`
-    })
-  );
+  const contentImages = HIMACHAL_LOCATIONS[chapter.id]?.images;
+  const images = contentImages?.length
+    ? contentImages.map((image, index) => ({
+        ...image,
+        alt: image.alt || `${chapter.location} image ${index + 1}`
+      }))
+    : [chapter.image, chapter.secondImage].filter(Boolean).map(
+        (src, index) => ({ src, alt: `${chapter.location} image ${index + 1}` })
+      );
 
   mediaElement.querySelectorAll(
     '.story-image'
@@ -1725,8 +1732,20 @@ function positionFloatingPhoto() {
   if (!floatingPhotoChapter || placement !== 'geographic') return;
   const point = floatingPhotoChapter.routeStop || floatingPhotoChapter.center;
   const screenPoint = map.project(point);
-  floatingPhoto.style.left = `${Math.max(16, Math.min(window.innerWidth - 210, screenPoint.x - 206))}px`;
-  floatingPhoto.style.top = `${Math.max(80, Math.min(window.innerHeight - 150, screenPoint.y - 70))}px`;
+  const width = floatingPhoto.offsetWidth || 300;
+  const height = floatingPhoto.offsetHeight || 210;
+  const edgeGap = 40;
+  const leftPosition = screenPoint.x - width - edgeGap;
+  const rightPosition = screenPoint.x + edgeGap;
+  const maxLeft = window.innerWidth - width - 16;
+  const panelLeft = leftPosition >= 16
+    ? leftPosition
+    : rightPosition <= maxLeft
+      ? rightPosition
+      : Math.max(16, Math.min(maxLeft, leftPosition));
+  const panelTop = Math.max(80, Math.min(window.innerHeight - height - 90, screenPoint.y - height / 2));
+  floatingPhoto.style.left = `${panelLeft}px`;
+  floatingPhoto.style.top = `${panelTop}px`;
 }
 floatingPhoto.addEventListener('click', () => {
   if (floatingPhotoChapter && floatingPhotoImages.length) openImageViewer(floatingPhotoImages, floatingPhotoIndex);

@@ -3340,3 +3340,30 @@ body.scene-arrival .narrative-panel { opacity: 1 !important; transform: none !im
 /* The SVG reference includes its own translucent rectangle; the live scale
    uses the existing dynamic markup so it sits directly on the rail. */
 .map-toolbox #custom-scale-bar { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+
+#image-viewer-caption { max-width: min(760px, 82vw); margin: 10px auto 0; color: rgba(246,242,233,.78); font: 10px/1.4 Inter, Helvetica, Arial, sans-serif; letter-spacing: .04em; text-align: center; }
+
+/* Larger exhibition-scale geographic photograph. */
+#floating-photo { width: 300px !important; }
+#floating-photo img { width: 100%; height: 190px !important; object-fit: cover; }
+#floating-photo .floating-caption { font-size: 11px; line-height: 1.35; }
+@media (max-width: 650px) {
+  #floating-photo { width: 220px !important; }
+  #floating-photo img { height: 140px !important; }
+}
+
+/* Chapter photo transition: restrained departure/arrival fades only. */
+#floating-photo { transition: opacity 400ms ease, transform 560ms cubic-bezier(.2,.7,.2,1), left 300ms ease, top 300ms ease !important; }
+#floating-photo.visible { transition: opacity 600ms ease, transform 600ms cubic-bezier(.2,.7,.2,1), left 300ms ease, top 300ms ease !important; }
+
+/* Exhibition-scale illustration reveal: the panel is offset from its point,
+   then dissolves in after the camera settles and out on departure. */
+#floating-photo { width: 360px !important; }
+#floating-photo img { height: 230px !important; }
+body.scene-transition #floating-photo,
+body.scene-arrival #floating-photo,
+body.scene-discovery #floating-photo { transition: opacity 420ms ease, transform 600ms cubic-bezier(.2,.7,.2,1), left 300ms ease, top 300ms ease !important; }
+@media (max-width: 650px) {
+  #floating-photo { width: 260px !important; }
+  #floating-photo img { height: 170px !important; }
+}
