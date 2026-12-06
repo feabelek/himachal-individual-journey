@@ -6,6 +6,8 @@ export const MAP_ASSETS = {
       '/data/states/himachal/geospatial/boundaries/HP_State_Boundary.geojson',
     districtBoundary:
       '/data/states/himachal/geospatial/boundaries/HP_District_Boundary.geojson',
+    gadderanBoundary:
+      '/data/states/himachal/geospatial/boundaries/Gadderan_Boundary.geojson',
     route:
       '/data/states/himachal/geospatial/routes/Bharmour_Darcha_HP_Route.geojson',
     storyRoute:

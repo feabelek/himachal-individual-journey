@@ -1,33 +1,33 @@
 export const ELEVATION_PROFILE_DATA = {
   summer: [
-    { id: 'darcha', label: 'Darcha', distance: -100, elevation: 3400 },
-    { id: 'tandi', label: 'Tandi', distance: -67, elevation: 2900 },
-    { id: 'kugti-jot', label: 'Kugti Pass', distance: -39, elevation: 4800 },
-    { id: 'kartik-swami-temple', label: 'Kartik Swami Temple', distance: -27, elevation: 3100 },
-    { id: 'kugti', label: 'Kugti', distance: -23, elevation: 2500 },
-    { id: 'hadsar', label: 'Hadsar', distance: -11, elevation: 2100 },
-    { id: 'bharmour', label: 'Bharmour', distance: 0, elevation: 2000 }
+    { id: 'darcha', label: 'Darcha', distance: -100, elevation: 12000 },
+    { id: 'tandi', label: 'Tandi', distance: -67, elevation: 9500 },
+    { id: 'kugti-jot', label: 'Kugti Pass', distance: -39, elevation: 16000 },
+    { id: 'kartik-swami-temple', label: 'Kartik Swami Temple', distance: -27, elevation: 10000 },
+    { id: 'kugti', label: 'Kugti', distance: -23, elevation: 8000 },
+    { id: 'hadsar', label: 'Hadsar', distance: -11, elevation: 7000 },
+    { id: 'circle', label: 'Gadderan', distance: 0, elevation: 6500 }
   ],
   winter: [
-    { id: 'bharmour', label: 'Bharmour', distance: 0, elevation: 2000 },
-    { id: 'jalsu-pass', label: 'Jalsu Pass', distance: 65, elevation: 3400 },
-    { id: 'sokhru-galua-tikkar', label: 'Sokhru', distance: 77, elevation: 1600 },
-    { id: 'sokhru-galua-tikkar', label: 'Galua Tikkar', distance: 83, elevation: 1600 },
-    { id: 'sullah-dheeral-thural', label: 'Sullah', distance: 102, elevation: 1500 },
-    { id: 'sullah-dheeral-thural', label: 'Dheera', distance: 108, elevation: 1500 },
-    { id: 'sullah-dheeral-thural', label: 'Thural', distance: 116, elevation: 1500 },
-    { id: 'kalapani', label: 'Kalapani', distance: 146, elevation: 700 },
-    { id: 'dehra-gopipur', label: 'Dehra Gopipur', distance: 167, elevation: 500 },
-    { id: 'ambota-shiv-bari', label: 'Ambota', distance: 203, elevation: 475, range: [450, 500] },
-    { id: 'ambota-shiv-bari', label: 'Shiv Bari', distance: 226, elevation: 475, range: [450, 500] },
-    { id: 'ispur', label: 'Ispur', distance: 237, elevation: 400 }
+    { id: 'circle', label: 'Gadderan', distance: 0, elevation: 6500 },
+    { id: 'jalsu-pass', label: 'Jalsu Pass', distance: 65, elevation: 12000 },
+    { id: 'sokhru-galua-tikkar', label: 'Sokhru', distance: 77, elevation: 5000 },
+    { id: 'sokhru-galua-tikkar', label: 'Galua Tikkar', distance: 83, elevation: 5000 },
+    { id: 'sullah-dheeral-thural', label: 'Sullah', distance: 102, elevation: 4900 },
+    { id: 'sullah-dheeral-thural', label: 'Dheera', distance: 108, elevation: 4900 },
+    { id: 'sullah-dheeral-thural', label: 'Thural', distance: 116, elevation: 4900 },
+    { id: 'kalapani', label: 'Kalapani', distance: 146, elevation: 2300 },
+    { id: 'dehra-gopipur', label: 'Dehra Gopipur', distance: 167, elevation: 1700 },
+    { id: 'ambota', label: 'Ambota', distance: 203, elevation: 1500, range: [1400, 1700] },
+    { id: 'shivbari', label: 'Shiv Bari', distance: 226, elevation: 1600, range: [1400, 1700] },
+    { id: 'ispur', label: 'Ispur', distance: 237, elevation: 1000 }
   ]
 };
 
 const MIN_DISTANCE = -100;
 const MAX_DISTANCE = 237;
-const MIN_ELEVATION = 400;
-const MAX_ELEVATION = 4800;
+const MIN_ELEVATION = 1000;
+const MAX_ELEVATION = 16000;
 
 export function createElevationProfile(svg, { onSelect } = {}) {
   if (!svg) return { setJourneyState() {} };
@@ -58,7 +58,7 @@ export function createElevationProfile(svg, { onSelect } = {}) {
   axis.setAttribute('d', `M${plotLeft} ${chartBottom}V${y(MAX_ELEVATION)}M${plotLeft} ${chartBottom}H${plotRight}`);
   svg.appendChild(axis);
 
-  [400, 1000, 2000, 3000, 4000, 4800].forEach((elevation) => {
+  [1000, 4000, 8000, 12000, 16000].forEach((elevation) => {
     const tick = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     tick.setAttribute('class', 'profile-tick');
     tick.setAttribute('d', `M${plotLeft} ${y(elevation)}h4`);
@@ -68,7 +68,7 @@ export function createElevationProfile(svg, { onSelect } = {}) {
     label.setAttribute('x', String(plotLeft - 5));
     label.setAttribute('y', y(elevation) + 2.5);
     label.setAttribute('text-anchor', 'end');
-    label.textContent = `${elevation}m`;
+    label.textContent = `${elevation} ft`;
     svg.appendChild(label);
   });
 
@@ -105,7 +105,7 @@ export function createElevationProfile(svg, { onSelect } = {}) {
       const current = route.find((point) => point.id === chapterId) || route[route.length - 1];
       position.setAttribute('cx', x(current.distance));
       position.setAttribute('cy', y(current.elevation));
-      currentElevation.textContent = `${current.label} · ${current.elevation}m`;
+      currentElevation.textContent = `${current.label} · ${current.elevation} ft`;
       svg.querySelectorAll('.profile-point').forEach((point) => point.classList.toggle('active', point.dataset.locationId === chapterId));
     }
   };

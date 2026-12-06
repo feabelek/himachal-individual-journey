@@ -19,6 +19,7 @@ import {
   SEASON_COLORS,
   SEASON_CYCLES,
   HIMACHAL_LOCATIONS,
+  NARRATION_AUDIO,
   STORY as HIMACHAL_STORY,
   STORY_REGISTRY
 } from './stories/index.js';
@@ -53,6 +54,7 @@ const TEMPLE_URL = MAP_ASSETS.himachal.temple;
 const SANCTUARY_URL = MAP_ASSETS.himachal.sanctuary;
 const HIMACHAL_BOUNDARY_URL = MAP_ASSETS.himachal.boundary;
 const HIMACHAL_DISTRICT_BOUNDARY_URL = MAP_ASSETS.himachal.districtBoundary;
+const GADDERAN_BOUNDARY_URL = MAP_ASSETS.himachal.gadderanBoundary;
 
 // Exhibition controls intentionally sit on top of the existing story engine.
 // They share STORY/currentStoryIndex rather than creating a second narrative.
@@ -133,7 +135,6 @@ function utm43ToWgs84(
       map.setLayoutProperty(layerId, 'visibility', atlasMode ? 'visible' : visibility);
     }
   });
-
   const meridionalArc =
     (northing - falseNorthing)
     / scaleFactor;
@@ -327,6 +328,7 @@ let suppressMiniMapFullHighlight = false;
 let showBothMiniRoutes = false;
 let fullRouteOverviewActive = false;
 let conclusionActive = false;
+let bharmourIntroShown = false;
 let ambientAudio = null;
 let ambientAudioUserGesture = false;
 let ambientAudioFadeFrame = null;
@@ -349,6 +351,7 @@ const FLOCK_START_PROGRESS =
   0.003;
 
 let riverAnimationFrame = null;
+let gadderanMapFadeFrame = null;
 
 
 const TANDI_RIVER_BOUNDS = [
@@ -1391,13 +1394,29 @@ exhibitionUI.innerHTML = `
     <h2 id="journey-identity-title">Gaddi pastoralist journey</h2>
     <div id="journey-identity-location">Himachal Pradesh</div>
     <p id="journey-identity-subtitle">Across the seasons, between Bharmour, Darcha and Ispur.</p>
+    <section id="narration-controls" aria-label="Chapter narration">
+      <div class="narration-heading">
+        <span>Narration</span>
+        <label for="narration-language">Language</label>
+        <select id="narration-language" aria-label="Narration language">
+          <option value="english">English</option>
+          <option value="hindi">हिन्दी</option>
+        </select>
+      </div>
+      <div class="narration-controls-row">
+        <button id="narration-play" type="button">Play</button>
+        <span id="narration-time">0:00 / 0:00</span>
+      </div>
+      <input id="narration-progress" type="range" min="0" max="100" value="0" step="0.1" aria-label="Narration progress">
+      <div id="narration-status" role="status" aria-live="polite"></div>
+    </section>
   </header>
 
   <aside class="journey-rail" aria-label="Journey information">
     <section class="mini-map-panel" aria-label="Route overview">
       <div id="mini-map" aria-label="Mini-map showing both seasonal routes"></div>
       <div class="elevation-heading"><span>Elevation profile</span></div>
-      <svg id="elevation-profile" viewBox="0 0 320 90" role="img" aria-label="Elevation in metres along the Darcha, Bharmour and Ispur journey"><path class="profile-fill"/><path class="profile-line"/><circle id="profile-position" cx="0" cy="52" r="4"/></svg>
+       <svg id="elevation-profile" viewBox="0 0 320 90" role="img" aria-label="Elevation in feet along the Darcha, Bharmour and Ispur journey"><path class="profile-fill"/><path class="profile-line"/><circle id="profile-position" cx="0" cy="52" r="4"/></svg>
     </section>
   </aside>
 
@@ -1407,10 +1426,8 @@ exhibitionUI.innerHTML = `
       <p id="conclusion-caption"></p>
     </div>
     <div class="conclusion-copy">
-      <span class="identity-kicker">The journey · a closing reflection</span>
-      <h2 id="conclusion-title"></h2>
-      <p id="conclusion-subtitle"></p>
-      <div id="conclusion-narrative"></div>
+       <h2 id="conclusion-title"></h2>
+       <div id="conclusion-narrative"></div>
       <div class="conclusion-actions">
         <button type="button" id="conclusion-return">Return to Ispur</button>
         <button type="button" id="conclusion-restart">Restart journey</button>
@@ -1431,7 +1448,7 @@ exhibitionUI.innerHTML = `
       <span id="map-attribution-label" hidden>Esri, Maxar, Earthstar Geographics | MapLibre</span>
       <button type="button" id="map-attribution-toggle" aria-label="Show map attribution" aria-expanded="false">i</button>
     </div>
-    <button type="button" id="audio-toggle" aria-label="Play location ambience">▶</button>
+     <button type="button" id="audio-toggle" aria-label="Play location ambience" hidden>▶</button>
     <div class="journey-step-controls" aria-label="Journey locations">
       <button type="button" id="journey-previous" aria-label="Previous location" title="Previous location">‹</button>
       <button type="button" id="journey-next" aria-label="Next location" title="Next location">›</button>
@@ -1450,6 +1467,29 @@ exhibitionUI.innerHTML = `
   </div>
 `;
 document.body.appendChild(exhibitionUI);
+
+const gadderanSplit = document.createElement('section');
+gadderanSplit.id = 'gadderan-split-layout';
+gadderanSplit.setAttribute('aria-label', 'The Circle of Gadderan');
+gadderanSplit.innerHTML = `
+  <div class="gadderan-split-image-column">
+    <img id="gadderan-split-image" alt="">
+  </div>
+  <div class="gadderan-split-copy">
+    <div id="gadderan-split-eyebrow"></div>
+    <h1 id="gadderan-split-title"></h1>
+    <div id="gadderan-split-location"></div>
+    <div id="gadderan-split-caption"></div>
+    <p id="gadderan-split-text"></p>
+    <div id="gadderan-split-credit"></div>
+  </div>
+`;
+document.body.appendChild(gadderanSplit);
+gadderanSplit.querySelector('#gadderan-split-image').addEventListener('click', () => {
+  const images = HIMACHAL_LOCATIONS.circle?.images || [];
+  if (images.length) openImageViewer(images, 0);
+});
+
 elevationProfileRenderer = createElevationProfile(
   document.querySelector('#elevation-profile'),
   {
@@ -1467,15 +1507,16 @@ function updateExhibitionRail() {
   if (atlasMode) return;
   const chapter = STORY[currentStoryIndex];
   if (!chapter) return;
-  // A late mini-map load may refresh the previous chapter while the camera is
-  // travelling. Do not let that asynchronous refresh interrupt the scene.
-  if (sceneState.phase === 'transition' && sceneState.locationId === chapter.id) return;
   const content = HIMACHAL_LOCATIONS[chapter.id] || {
     name: chapter.location || '',
     title: chapter.title || '',
     subtitle: chapter.eyebrow || '',
     narrative: chapter.text || ''
   };
+  updateGadderanSplit(chapter, content);
+  // A late mini-map load may refresh the previous chapter while the camera is
+  // travelling. Do not let that asynchronous refresh interrupt the scene.
+  if (sceneState.phase === 'transition' && sceneState.locationId === chapter.id) return;
   const chapterProgress = getStoryRouteProgress(chapter);
   const progress = Number.isFinite(journeyProgress) ? journeyProgress : chapterProgress;
   const chapterSeason = getChapterSeason(chapter);
@@ -1491,11 +1532,12 @@ function updateExhibitionRail() {
   if (identitySubtitle) identitySubtitle.textContent = content.subtitle || 'Across the seasons, between Bharmour, Darcha and Ispur.';
   if (text) text.textContent = content.narrative || 'Follow the route through the seasons.';
   if (narrativeEyebrow) narrativeEyebrow.textContent = content.subtitle || '';
+  loadNarrationForChapter(chapter, { autoplay: true });
   const audioStatus = document.querySelector('#audio-status');
   if (audioStatus) audioStatus.textContent = content.audio?.status || 'Narration available';
   syncAmbientAudioUI();
   const conclusionPrompt = document.querySelector('#conclusion-prompt');
-  if (conclusionPrompt) conclusionPrompt.hidden = chapter.id !== 'ispur' || conclusionActive;
+  if (conclusionPrompt) conclusionPrompt.hidden = true;
   updateJourneyStepControls();
   scheduleLocationReveal(chapter);
   elevationProfileRenderer?.setJourneyState({ chapterId: chapter.id, season: exhibitionSeason });
@@ -1506,10 +1548,38 @@ function updateExhibitionRail() {
   }
 }
 
+function updateGadderanSplit(chapter, content) {
+  const isGadderan = chapter?.id === 'circle';
+  document.body.classList.toggle('gadderan-split-active', isGadderan);
+  document.body.classList.toggle('gadderan-split-departing', !isGadderan && document.body.classList.contains('case-study-active'));
+  if (!isGadderan) return;
+  const media = content.images?.[0];
+  const image = document.querySelector('#gadderan-split-image');
+  if (image && media) {
+    image.src = media.src;
+    image.alt = chapter.title || 'Gadderan pastoralist journey';
+  }
+  const eyebrow = document.querySelector('#gadderan-split-eyebrow');
+  const title = document.querySelector('#gadderan-split-title');
+  const location = document.querySelector('#gadderan-split-location');
+  const caption = document.querySelector('#gadderan-split-caption');
+  const text = document.querySelector('#gadderan-split-text');
+  const credit = document.querySelector('#gadderan-split-credit');
+  if (eyebrow) eyebrow.textContent = 'Chapter 00 · The annual cycle';
+  if (title) title.textContent = chapter.title || '';
+  if (location) location.textContent = chapter.location || '';
+  if (caption) caption.textContent = media?.caption || '';
+  const supportingText = media?.caption && chapter.text?.startsWith(media.caption)
+    ? chapter.text.slice(media.caption.length).trim()
+    : chapter.text || '';
+  if (text) text.textContent = supportingText;
+  if (credit) credit.textContent = media?.credit || '';
+}
+
 function updateJourneyStepControls() {
   const previous = document.querySelector('#journey-previous');
   const next = document.querySelector('#journey-next');
-  if (previous) previous.disabled = atlasMode || cameraAnimating || currentStoryIndex <= 1;
+  if (previous) previous.disabled = atlasMode || cameraAnimating || currentStoryIndex <= 0;
   if (next) next.disabled = atlasMode || cameraAnimating || currentStoryIndex >= STORY.length - 1;
 }
 
@@ -1551,10 +1621,10 @@ document.querySelector('#journey-explore').addEventListener('click', () => {
   document.body.classList.toggle('exploration-mode', exhibitionMode === 'explore');
 });
 document.querySelector('#journey-restart').addEventListener('click', () => {
-  if (!atlasMode && currentStoryIndex !== 1) goToChapter(1);
+  if (!atlasMode && currentStoryIndex !== 0) goToChapter(0);
 });
 document.querySelector('#journey-previous').addEventListener('click', () => {
-  if (!atlasMode) goToChapter(Math.max(1, currentStoryIndex - 1));
+  if (!atlasMode) goToChapter(Math.max(0, currentStoryIndex - 1));
 });
 document.querySelector('#journey-next').addEventListener('click', () => {
   if (!atlasMode) goToChapter(Math.min(STORY.length - 1, currentStoryIndex + 1));
@@ -1629,6 +1699,168 @@ function syncAmbientAudioUI() {
   button.setAttribute('aria-label', isPlaying ? 'Pause location ambience' : 'Play location ambience');
 }
 
+let narrationLanguage = 'english';
+let narrationAudio = null;
+let narrationChapterId = null;
+let narrationFadeFrame = null;
+let narrationTransitionToken = 0;
+const narrationAudioInstances = new Set();
+let narrationFadingAudio = null;
+const narrationLanguageSelect = document.querySelector('#narration-language');
+const narrationPlayButton = document.querySelector('#narration-play');
+const narrationProgress = document.querySelector('#narration-progress');
+const narrationTime = document.querySelector('#narration-time');
+const narrationStatus = document.querySelector('#narration-status');
+
+function formatNarrationTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  return `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
+}
+
+function updateNarrationTime() {
+  const duration = narrationAudio?.duration || 0;
+  const current = narrationAudio?.currentTime || 0;
+  if (narrationProgress) narrationProgress.value = duration ? String((current / duration) * 100) : '0';
+  if (narrationTime) narrationTime.textContent = `${formatNarrationTime(current)} / ${formatNarrationTime(duration)}`;
+}
+
+function updateNarrationControls() {
+  const available = Boolean(NARRATION_AUDIO[narrationChapterId]?.[narrationLanguage]);
+  if (narrationPlayButton) {
+    narrationPlayButton.disabled = !available;
+    narrationPlayButton.textContent = narrationAudio && !narrationAudio.paused ? 'Pause' : 'Play';
+  }
+  if (narrationProgress) narrationProgress.disabled = !available;
+  if (narrationStatus && !available) narrationStatus.textContent = 'Narration unavailable in this language.';
+}
+
+function stopNarration() {
+  narrationTransitionToken += 1;
+  if (narrationFadeFrame) cancelAnimationFrame(narrationFadeFrame);
+  narrationAudioInstances.forEach((audio) => {
+    audio.pause();
+    audio.currentTime = 0;
+    audio.volume = 0;
+  });
+  narrationAudioInstances.clear();
+  narrationFadingAudio = null;
+  narrationAudio = null;
+  updateNarrationTime();
+  updateNarrationControls();
+}
+
+function fadeNarration(audio, targetVolume, duration, onComplete) {
+  if (!audio) {
+    onComplete?.();
+    return;
+  }
+  const startVolume = audio.volume;
+  const startedAt = performance.now();
+  const animate = (now) => {
+    const progress = Math.min(1, (now - startedAt) / Math.max(1, duration));
+    const eased = progress * progress * (3 - 2 * progress);
+    audio.volume = startVolume + (targetVolume - startVolume) * eased;
+    if (progress < 1) {
+      narrationFadeFrame = requestAnimationFrame(animate);
+    } else {
+      narrationFadeFrame = null;
+      onComplete?.();
+    }
+  };
+  narrationFadeFrame = requestAnimationFrame(animate);
+}
+
+function playNarrationWithFade(audio) {
+  if (!audio) return;
+  audio.volume = 0;
+  audio.play().then(() => {
+    if (audio !== narrationAudio || !narrationAudioInstances.has(audio)) {
+      audio.pause();
+      return;
+    }
+    fadeNarration(audio, 0.72, 650, updateNarrationControls);
+  }).catch(() => {
+    if (narrationStatus) narrationStatus.textContent = 'Press Play to start narration.';
+    updateNarrationControls();
+  });
+}
+
+function loadNarrationForChapter(chapter, { languageChanged = false, autoplay = false } = {}) {
+  const chapterId = chapter?.id || null;
+  if (!languageChanged && chapterId === narrationChapterId) {
+    updateNarrationControls();
+    return;
+  }
+  const previousAudio = narrationAudio || narrationFadingAudio;
+  const previousWasPlaying = Boolean(previousAudio && !previousAudio.paused);
+  const transitionToken = ++narrationTransitionToken;
+  if (narrationFadeFrame) cancelAnimationFrame(narrationFadeFrame);
+  narrationAudioInstances.forEach((audio) => {
+    if (audio !== previousAudio) {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.volume = 0;
+    }
+  });
+  narrationAudio = null;
+  narrationFadingAudio = previousWasPlaying ? previousAudio : null;
+  narrationAudioInstances.clear();
+  if (narrationFadingAudio) narrationAudioInstances.add(narrationFadingAudio);
+  narrationChapterId = chapterId;
+  const source = NARRATION_AUDIO[chapterId]?.[narrationLanguage];
+  const startNewNarration = () => {
+    if (transitionToken !== narrationTransitionToken) return;
+    if (previousAudio) {
+      previousAudio.pause();
+      previousAudio.currentTime = 0;
+      narrationAudioInstances.delete(previousAudio);
+    }
+    narrationFadingAudio = null;
+    narrationAudio = source ? new Audio(source) : null;
+    if (narrationAudio) {
+      narrationAudioInstances.add(narrationAudio);
+      narrationAudio.preload = 'metadata';
+      narrationAudio.addEventListener('loadedmetadata', updateNarrationTime);
+      narrationAudio.addEventListener('timeupdate', updateNarrationTime);
+      narrationAudio.addEventListener('ended', () => {
+        narrationAudioInstances.delete(narrationAudio);
+        updateNarrationControls();
+      });
+      narrationAudio.addEventListener('error', () => {
+        if (narrationStatus) narrationStatus.textContent = 'Narration unavailable.';
+        updateNarrationControls();
+      });
+      narrationAudio.load();
+      if (narrationStatus) narrationStatus.textContent = autoplay ? 'Starting narration…' : 'Ready to play';
+      if (autoplay) playNarrationWithFade(narrationAudio);
+    }
+  };
+  if (previousWasPlaying) {
+    fadeNarration(previousAudio, 0, 280, startNewNarration);
+  } else {
+    startNewNarration();
+  }
+  updateNarrationTime();
+  updateNarrationControls();
+}
+
+narrationLanguageSelect?.addEventListener('change', (event) => {
+  narrationLanguage = event.target.value;
+  loadNarrationForChapter(STORY[currentStoryIndex], { languageChanged: true });
+});
+narrationPlayButton?.addEventListener('click', () => {
+  if (!narrationAudio) return;
+  if (narrationAudio.paused) {
+    playNarrationWithFade(narrationAudio);
+  } else {
+    narrationAudio.pause();
+    updateNarrationControls();
+  }
+});
+narrationProgress?.addEventListener('input', (event) => {
+  if (narrationAudio?.duration) narrationAudio.currentTime = (Number(event.target.value) / 100) * narrationAudio.duration;
+});
+
 function fadeAmbientTo(targetVolume, duration = 900, pauseWhenSilent = false) {
   if (!ambientAudio) return;
   if (ambientAudioFadeFrame) cancelAnimationFrame(ambientAudioFadeFrame);
@@ -1687,14 +1919,12 @@ function stopAmbientForDeparture() {
 
 function unlockAmbientAudio() {
   ambientAudioUserGesture = true;
-  const bharmour = STORY.find((chapter) => chapter.id === 'bharmour');
-  if (bharmour) startAmbientForLocation(bharmour);
 }
 
 const floatingPhoto = document.createElement('button');
 floatingPhoto.id = 'floating-photo';
 floatingPhoto.type = 'button';
-floatingPhoto.innerHTML = '<img alt=""><span class="floating-caption"></span><i aria-hidden="true">×</i>';
+floatingPhoto.innerHTML = '<span class="floating-images"><img class="floating-preview-image" alt=""></span><span class="floating-preview-arrow floating-preview-previous" role="button" tabindex="0" aria-label="Previous preview">‹</span><span class="floating-preview-arrow floating-preview-next" role="button" tabindex="0" aria-label="Next preview">›</span><span class="floating-caption"></span><i aria-hidden="true">×</i>';
 document.body.appendChild(floatingPhoto);
 let floatingPhotoChapter = null;
 let floatingPhotoImages = [];
@@ -1709,22 +1939,25 @@ function updateFloatingPhoto(chapter) {
   floatingPhotoIndex = 0;
   const source = floatingPhotoImages[0]?.src;
   floatingPhoto.classList.toggle('visible', Boolean(source));
+  floatingPhoto.classList.toggle('has-multiple', floatingPhotoImages.length > 1);
   if (!source) return;
-  floatingPhoto.querySelector('img').src = source;
-  floatingPhoto.querySelector('img').alt = chapter.location || 'Story photograph';
+  const imageStrip = floatingPhoto.querySelector('.floating-images');
+  const previewImage = imageStrip.querySelector('.floating-preview-image');
+  previewImage.src = floatingPhotoImages[0].src;
+  previewImage.alt = floatingPhotoImages[0].alt;
+  floatingPhoto.querySelector('.floating-preview-previous').hidden = floatingPhotoImages.length < 2;
+  floatingPhoto.querySelector('.floating-preview-next').hidden = floatingPhotoImages.length < 2;
   floatingPhoto.querySelector('.floating-caption').textContent = floatingPhotoImages[0].caption || `${chapter.location} · photograph`;
   positionFloatingPhoto();
 }
-function showFloatingPhotoImage(index, token = revealToken) {
+function showFloatingPhotoImage(index) {
   if (!floatingPhotoImages[index]) return;
   floatingPhotoIndex = index;
-  floatingPhoto.classList.remove('visible');
-  setTimeout(() => {
-    if (token !== revealToken || !floatingPhotoImages[index]) return;
-    floatingPhoto.querySelector('img').src = floatingPhotoImages[index].src;
-    floatingPhoto.querySelector('.floating-caption').textContent = floatingPhotoImages[index].caption || `${floatingPhotoChapter.location} · photograph`;
-    floatingPhoto.classList.add('visible');
-  }, 90);
+  const image = floatingPhotoImages[index];
+  const previewImage = floatingPhoto.querySelector('.floating-preview-image');
+  previewImage.src = image.src;
+  previewImage.alt = image.alt;
+  floatingPhoto.querySelector('.floating-caption').textContent = image.caption || `${floatingPhotoChapter.location} · photograph`;
 }
 function positionFloatingPhoto() {
   const placement = HIMACHAL_LOCATIONS[floatingPhotoChapter?.id]?.placement
@@ -1734,21 +1967,75 @@ function positionFloatingPhoto() {
   const screenPoint = map.project(point);
   const width = floatingPhoto.offsetWidth || 300;
   const height = floatingPhoto.offsetHeight || 210;
-  const edgeGap = 40;
+  const edgeGap = 150;
   const leftPosition = screenPoint.x - width - edgeGap;
   const rightPosition = screenPoint.x + edgeGap;
   const maxLeft = window.innerWidth - width - 16;
-  const panelLeft = leftPosition >= 16
-    ? leftPosition
-    : rightPosition <= maxLeft
-      ? rightPosition
-      : Math.max(16, Math.min(maxLeft, leftPosition));
-  const panelTop = Math.max(80, Math.min(window.innerHeight - height - 90, screenPoint.y - height / 2));
-  floatingPhoto.style.left = `${panelLeft}px`;
-  floatingPhoto.style.top = `${panelTop}px`;
+  const maxTop = Math.max(80, window.innerHeight - height - 90);
+  const clampLeft = (value) => Math.max(16, Math.min(maxLeft, value));
+  const clampTop = (value) => Math.max(80, Math.min(maxTop, value));
+  const candidates = [
+    { left: clampLeft(leftPosition), top: clampTop(screenPoint.y - height / 2) },
+    { left: clampLeft(rightPosition), top: clampTop(screenPoint.y - height / 2) },
+    { left: clampLeft(screenPoint.x - width / 2), top: clampTop(screenPoint.y - height - 48) },
+    { left: clampLeft(screenPoint.x - width / 2), top: clampTop(screenPoint.y + 48) }
+  ];
+  const labelPoints = ['route-labels', 'route-point-circles']
+    .filter((layerId) => map.getLayer(layerId))
+    .flatMap((layerId) => map.queryRenderedFeatures({ layers: [layerId] }))
+    .map((feature) => feature.geometry?.type === 'Point' ? map.project(feature.geometry.coordinates) : null)
+    .filter(Boolean);
+  const protectedRects = [
+    document.querySelector('.journey-identity'),
+    document.querySelector('.mini-map-panel'),
+    document.querySelector('.map-toolbox'),
+    flockMarker?.getElement()
+  ].filter(Boolean).map((element) => element.getBoundingClientRect());
+  const score = (candidate) => {
+    const candidateRect = {
+      left: candidate.left - 24,
+      right: candidate.left + width + 24,
+      top: candidate.top - 24,
+      bottom: candidate.top + height + 24
+    };
+    const uiOverlap = protectedRects.reduce((total, rect) => total + (
+      candidateRect.left < rect.right
+      && candidateRect.right > rect.left
+      && candidateRect.top < rect.bottom
+      && candidateRect.bottom > rect.top ? 100 : 0
+    ), 0);
+    return labelPoints.reduce((total, point) => {
+    const inside = point.x >= candidate.left - 24
+      && point.x <= candidate.left + width + 24
+      && point.y >= candidate.top - 24
+      && point.y <= candidate.top + height + 24;
+    return total + (inside ? 1 : 0);
+    }, uiOverlap);
+  };
+  const chosen = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best);
+  floatingPhoto.style.left = `${chosen.left}px`;
+  floatingPhoto.style.top = `${chosen.top}px`;
 }
-floatingPhoto.addEventListener('click', () => {
+floatingPhoto.addEventListener('click', (event) => {
+  const previous = event.target.closest('.floating-preview-previous');
+  const next = event.target.closest('.floating-preview-next');
+  if (previous || next) {
+    event.stopPropagation();
+    const direction = next ? 1 : -1;
+    showFloatingPhotoImage((floatingPhotoIndex + direction + floatingPhotoImages.length) % floatingPhotoImages.length);
+    return;
+  }
   if (floatingPhotoChapter && floatingPhotoImages.length) openImageViewer(floatingPhotoImages, floatingPhotoIndex);
+});
+['.floating-preview-previous', '.floating-preview-next'].forEach((selector) => {
+  floatingPhoto.querySelector(selector).addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      const direction = selector.includes('next') ? 1 : -1;
+      showFloatingPhotoImage((floatingPhotoIndex + direction + floatingPhotoImages.length) % floatingPhotoImages.length);
+    }
+  });
 });
 floatingPhoto.querySelector('i').addEventListener('click', (event) => { event.stopPropagation(); floatingPhoto.classList.remove('visible'); });
 floatingPhoto.addEventListener('pointermove', (event) => {
@@ -1793,10 +2080,12 @@ function cancelLocationReveal() {
   revealTimers = [];
   legend?.classList.remove('visible');
   document.querySelector('.journey-rail')?.classList.remove('arrival-reveal');
-  document.querySelector('.journey-rail')?.classList.add('content-leaving');
+  if (!bharmourIntroShown) document.querySelector('.journey-rail')?.classList.add('content-leaving');
+  else document.querySelector('.journey-rail')?.classList.remove('content-leaving');
   document.querySelector('.narrative-panel')?.classList.remove('arrival-reveal');
   document.querySelector('.narrative-panel')?.classList.add('content-leaving');
-  document.querySelector('.journey-identity')?.classList.add('content-leaving');
+  if (!bharmourIntroShown) document.querySelector('.journey-identity')?.classList.add('content-leaving');
+  else document.querySelector('.journey-identity')?.classList.remove('content-leaving');
   floatingPhoto.classList.remove('visible');
 }
 function scheduleLocationReveal(chapter) {
@@ -1813,6 +2102,14 @@ function scheduleLocationReveal(chapter) {
     const identity = document.querySelector('.journey-identity');
     narrativePanel?.classList.remove('content-leaving', 'arrival-reveal');
     identity?.classList.remove('content-leaving', 'arrival-reveal');
+    const firstBharmourArrival = chapter.id === 'bharmour' && !bharmourIntroShown;
+    document.querySelector('.journey-rail')?.classList.remove('content-leaving', 'arrival-reveal');
+    identity?.classList.remove('content-leaving', 'arrival-reveal');
+    if (firstBharmourArrival) {
+      document.querySelector('.journey-rail')?.classList.add('arrival-reveal');
+      identity?.classList.add('arrival-reveal');
+      bharmourIntroShown = true;
+    }
   if (images.length || chapter.image) {
     revealTimers.push(setTimeout(() => {
       if (token === revealToken) {
@@ -1821,23 +2118,18 @@ function scheduleLocationReveal(chapter) {
       }
     }, 520));
   }
-  images.slice(1).forEach((_, index) => {
-    revealTimers.push(setTimeout(() => {
-      if (token === revealToken) showFloatingPhotoImage(index + 1, token);
-    }, 800 + index * 360));
-  });
   revealTimers.push(setTimeout(() => {
     if (token === revealToken) setScenePhase('discovery', chapter.id);
   }, 720));
+  if (chapter.id === 'bharmour' && firstBharmourArrival) fadeBharmourMapArrival();
 }
 
 function renderConclusion() {
   const content = HIMACHAL_CONCLUSION;
   document.querySelector('#conclusion-portrait').src = content.portrait.src;
   document.querySelector('#conclusion-portrait').alt = content.portrait.alt;
-  document.querySelector('#conclusion-caption').textContent = `${content.portrait.caption} ${content.portrait.credit}`;
+  document.querySelector('#conclusion-caption').textContent = content.portrait.credit;
   document.querySelector('#conclusion-title').textContent = content.title;
-  document.querySelector('#conclusion-subtitle').textContent = content.subtitle;
   document.querySelector('#conclusion-narrative').textContent = content.narrative;
 }
 
@@ -1865,7 +2157,7 @@ document.querySelector('#conclusion-return').addEventListener('click', () => {
 });
 document.querySelector('#conclusion-restart').addEventListener('click', () => {
   closeConclusion();
-  if (currentStoryIndex !== 1) goToChapter(1);
+  if (currentStoryIndex !== 0) goToChapter(0);
 });
 
 // ============================================================
@@ -1881,98 +2173,14 @@ legend.id =
 
 
 legend.innerHTML = `
-
-  <div class="legend-heading">
-    Summer Migration
-  </div>
-
-
-  <div class="legend-item">
-
-    <span class="legend-home">
-      △
-    </span>
-
-    <span>
-      Home Village
-    </span>
-
-  </div>
-
-
-  <div class="legend-item">
-
-    <span class="legend-shearing">
-      ✂
-    </span>
-
-    <span>
-      Shearing Location
-    </span>
-
-  </div>
-
-
-  <div class="legend-item">
-
-    <span class="legend-stop">
-      ●
-    </span>
-
-    <span>
-      Route points
-    </span>
-
-  </div>
-
-
-  <div class="legend-item">
-
-    <span class="legend-destination">
-      ◇
-    </span>
-
-    <span>
-      Summer Grazing Grounds
-    </span>
-
-  </div>
-
-
-  <div class="legend-item">
-
-    <span class="legend-route"></span>
-
-    <span>
-      Migration Route
-    </span>
-
-  </div>
-
-
-  <div class="legend-item">
-
-    <span class="legend-cultural">
-      ✦
-    </span>
-
-    <span>
-      Cultural Site
-    </span>
-
-  </div>
-
-
-  <div class="legend-item">
-
-    <span class="legend-protected"></span>
-
-    <span>
-      Kugti Wildlife Sanctuary
-    </span>
-
-  </div>
-
+  <div class="legend-heading">Route and destinations</div>
+  <div class="legend-item"><span class="legend-home">△</span><span>Home Village</span></div>
+  <div class="legend-item"><span class="legend-stop">●</span><span>Halt Locations</span></div>
+  <div class="legend-item"><span class="legend-destination legend-summer-destination">●</span><span>Summer Grazing Destinations</span></div>
+  <div class="legend-item"><span class="legend-destination legend-winter-destination">●</span><span>Winter Grazing Destinations</span></div>
+  <div class="legend-item"><span class="legend-route legend-route-summer"></span><span>Summer Migratory Route</span></div>
+  <div class="legend-item"><span class="legend-route legend-route-winter"></span><span>Winter Migratory Route</span></div>
+  <div class="legend-item"><span class="legend-protected"></span><span>Kugti Wildlife Sanctuary</span></div>
 `;
 
 
@@ -2516,6 +2724,84 @@ function getSeasonRouteColor(
     || SEASON_COLORS.summer;
 }
 
+function lineProgressGradient(stops) {
+  const ordered = [];
+  stops.forEach(([input, color]) => {
+    const value = Math.max(0, Math.min(1, input));
+    const previous = ordered[ordered.length - 1];
+    if (previous && previous[0] === value) previous[1] = color;
+    else ordered.push([value, color]);
+  });
+  return ['interpolate', ['linear'], ['line-progress'], ...ordered.flat()];
+}
+
+const SUMMER_ROUTE_COLOR = '#f18700';
+const WINTER_ROUTE_COLOR = '#55aadd';
+
+function getJalsuRouteProgress() {
+  const jalsu = STORY.find((chapter) => chapter.id === 'jalsu-pass');
+  return jalsu ? getStoryRouteProgress(jalsu) : 0.5;
+}
+
+function getDeolRouteProgress() {
+  const homeBelt = STORY.find((chapter) => chapter.id === 'home-village-belt');
+  return homeBelt ? getRouteProgressForCoordinate(homeBelt.routeStop) : 0.56;
+}
+
+function fullRouteOverviewGradient() {
+  const deol = getDeolRouteProgress();
+  const blend = 0.035;
+  return lineProgressGradient([
+    [0, WINTER_ROUTE_COLOR],
+    [Math.max(0, deol - blend), WINTER_ROUTE_COLOR],
+    [Math.min(1, deol + blend), SUMMER_ROUTE_COLOR],
+    [1, SUMMER_ROUTE_COLOR]
+  ]);
+}
+
+function routeColorAtProgress(progress) {
+  const transition = getJalsuRouteProgress();
+  return progress <= transition ? WINTER_ROUTE_COLOR : SUMMER_ROUTE_COLOR;
+}
+
+function revealedRouteGradient(start, end, season = 'summer') {
+  const from = Math.max(0, Math.min(1, start));
+  const to = Math.max(from, Math.min(1, end));
+  if (season === 'summer') {
+    const stops = [
+      [0, 'rgba(91, 76, 56, 0)'],
+      [from, 'rgba(91, 76, 56, 0)'],
+      [to, SUMMER_ROUTE_COLOR]
+    ];
+    if (to < 0.999) {
+      stops.push([Math.min(1, to + 0.001), 'rgba(91, 76, 56, 0)'], [1, 'rgba(91, 76, 56, 0)']);
+    } else {
+      stops.push([1, SUMMER_ROUTE_COLOR]);
+    }
+    return lineProgressGradient(stops);
+  }
+
+  const transition = getJalsuRouteProgress();
+  const blend = 0.035;
+  const winterStart = Math.min(transition, to);
+  const revealEdge = Math.max(0, from - 0.001);
+  const stops = [
+    [0, 'rgba(91, 76, 56, 0)'],
+    [revealEdge, 'rgba(91, 76, 56, 0)'],
+    [from, routeColorAtProgress(from)]
+  ];
+  if (from < transition) {
+    stops.push(
+      [winterStart, WINTER_ROUTE_COLOR],
+      [Math.min(to, transition + blend), SUMMER_ROUTE_COLOR]
+    );
+  } else {
+    stops.push([from, SUMMER_ROUTE_COLOR]);
+  }
+  stops.push([to, SUMMER_ROUTE_COLOR], [1, SUMMER_ROUTE_COLOR]);
+  return lineProgressGradient(stops);
+}
+
 function setMiniMapProgress(progress, season = 'summer') {
   if (!miniMapReady || !miniMap) return;
   if (showBothMiniRoutes) {
@@ -2542,17 +2828,12 @@ function setMiniMapProgress(progress, season = 'summer') {
   }
   if (miniMap.getLayer(activeLayer)) miniMap.setPaintProperty(activeLayer, 'line-opacity', 1);
   const gradient = p >= 0.999
-    ? ['interpolate', ['linear'], ['line-progress'], 0, color, 1, color]
-    : [
-        'interpolate', ['linear'], ['line-progress'],
-        0, 'rgba(0,0,0,0)',
-        Math.max(0, p - 0.002), 'rgba(0,0,0,0)',
-        p, color,
-        Math.min(1, p + 0.002), 'rgba(0,0,0,0)',
-        1, 'rgba(0,0,0,0)'
-      ];
+    ? lineProgressGradient([[0, color], [1, color]])
+    : p <= 0.002
+      ? lineProgressGradient([[0, color], [p, color], [Math.min(1, p + 0.002), 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0)']])
+      : lineProgressGradient([[0, 'rgba(0,0,0,0)'], [p - 0.002, 'rgba(0,0,0,0)'], [p, color], [Math.min(1, p + 0.002), 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0)']]);
   if (miniMap.getLayer(activeLayer)) miniMap.setPaintProperty(activeLayer, 'line-gradient', gradient);
-  if (miniMap.getLayer(inactiveLayer)) miniMap.setPaintProperty(inactiveLayer, 'line-gradient', ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(0,0,0,0)', 1, 'rgba(0,0,0,0)']);
+  if (miniMap.getLayer(inactiveLayer)) miniMap.setPaintProperty(inactiveLayer, 'line-gradient', lineProgressGradient([[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0)']]));
 }
 
 function setRouteProgressPaint(
@@ -2560,8 +2841,6 @@ function setRouteProgressPaint(
   season = 'summer'
 ) {
 
-  const routeColor =
-    getSeasonRouteColor(season);
   setMiniMapProgress(progress, season);
 
   const visibleProgress = fullRouteOverviewActive
@@ -2609,35 +2888,9 @@ function setRouteProgressPaint(
     visibleProgress + 0.001
   );
 
-  const gradient = visibleProgress >= 0.999
-    ? [
-        'interpolate',
-        ['linear'],
-        ['line-progress'],
-        0,
-        'rgba(91, 76, 56, 0)',
-        routeStartProgress,
-        'rgba(91, 76, 56, 0)',
-        visibleProgress,
-        routeColor,
-        1,
-        routeColor
-      ]
-    : [
-        'interpolate',
-        ['linear'],
-        ['line-progress'],
-        0,
-        'rgba(91, 76, 56, 0)',
-        routeStartProgress,
-        'rgba(91, 76, 56, 0)',
-        visibleProgress,
-        routeColor,
-        edge,
-        'rgba(91, 76, 56, 0)',
-        1,
-        'rgba(91, 76, 56, 0)'
-      ];
+  const gradient = fullRouteOverviewActive
+    ? fullRouteOverviewGradient()
+    : revealedRouteGradient(routeStartProgress, visibleProgress, 'summer');
 
   map.setPaintProperty(
     'migration-route',
@@ -2684,25 +2937,10 @@ function setAutumnRouteProgressPaint(
   }
 
   const p = Math.max(0, Math.min(1, progress));
-  const routeColor = getSeasonRouteColor(season);
   setMiniMapProgress(p, season);
 
   // Keep the gradient stops strictly increasing.
-  const start = Math.max(0, p - 0.001);
-
-  const gradient = [
-    'interpolate',
-    ['linear'],
-    ['line-progress'],
-
-    0, 'rgba(91, 76, 56, 0)',
-
-    start, 'rgba(91, 76, 56, 0)',
-
-    p, routeColor,
-
-    1, routeColor
-  ];
+  const gradient = revealedRouteGradient(p, 1, 'winter');
 
   map.setPaintProperty(
     'migration-route',
@@ -2761,9 +2999,12 @@ function updateRouteProgress(
   flockTravelDirection = isAutumnReturn ? -1 : 1;
   const season =
     options.season || 'summer';
+  const animateFlock = options.animateFlock !== false;
   suppressMiniMapFullHighlight = options.suppressFullRouteHighlight === true;
   showBothMiniRoutes = options.showBothRoutes === true;
   fullRouteOverviewActive = options.fullRouteOverview === true;
+
+  if (!animateFlock) updateFlockPosition(p);
 
   if (
     options.animate !== false
@@ -2775,7 +3016,7 @@ function updateRouteProgress(
       || Math.abs(p - startProgress) * 2600;
     const duration = Math.max(1, baseDuration);
 
-    const animateFlock = (now) => {
+      const animateFlockFrame = (now) => {
       const elapsed = Math.min(1, (now - startedAt) / duration);
       const eased = elapsed * elapsed * elapsed
         * (elapsed * (elapsed * 6 - 15) + 10);
@@ -2788,17 +3029,17 @@ function updateRouteProgress(
 }
 
 journeyProgress = value;
-updateFlockPosition(value);
+if (animateFlock) updateFlockPosition(value);
 
       if (elapsed < 1) {
-        flockAnimationFrame = requestAnimationFrame(animateFlock);
+        flockAnimationFrame = requestAnimationFrame(animateFlockFrame);
       }
       else {
         flockAnimationFrame = null;
       }
     };
 
-    flockAnimationFrame = requestAnimationFrame(animateFlock);
+    flockAnimationFrame = requestAnimationFrame(animateFlockFrame);
     return;
 
   }
@@ -3824,11 +4065,15 @@ function updateMapVisibility() {
     &&
     activeStoryId === 'himachal'
     &&
-    currentStoryIndex >= 1;
+    (currentStoryIndex >= 1 || STORY[currentStoryIndex]?.showFullRoute === true);
 
   const showHimachalBoundary =
     atlasMode
     || activeStoryId === 'himachal';
+  const showGadderanBoundary =
+    !atlasMode
+    && activeStoryId === 'himachal'
+    && STORY[currentStoryIndex]?.id === 'circle';
   const showDistrictBoundaries = atlasMode;
 
   const showKugtiContext =
@@ -3839,14 +4084,7 @@ function updateMapVisibility() {
       currentStoryIndex
     ].showKugtiContext === true;
 
-  const showTandiRiver =
-    !atlasMode
-    && activeStoryId === 'himachal'
-    &&
-    STORY[
-      currentStoryIndex
-    ].id ===
-    'tandi';
+  const showTandiRiver = false;
 
   const visibility =
     showRoute
@@ -3867,10 +4105,10 @@ function updateMapVisibility() {
       if (map.getLayer(layerId)) {
         map.setPaintProperty(
           layerId,
-          layerId.endsWith('points')
+            layerId === 'route-points'
             ? 'text-color'
             : 'line-color',
-          activeRouteColor
+          layerId === 'route-points' ? '#ffffff' : activeRouteColor
         );
       }
     }
@@ -3887,6 +4125,15 @@ function updateMapVisibility() {
     if (map.getLayer(layerId)) {
       map.setLayoutProperty(layerId, 'visibility', atlasMode ? 'visible' : visibility);
     }
+  });
+  if (map.getLayer('route-point-circles')) {
+    map.setLayoutProperty('route-point-circles', 'visibility', atlasMode ? 'visible' : visibility);
+  }
+  ['migration-route', 'migration-route-highlight'].forEach((layerId) => {
+    if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', visibility);
+  });
+  ['migration-route-base', 'migration-route-casing', 'ispur-darcha-route', 'ispur-darcha-route-casing'].forEach((layerId) => {
+    if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', 'none');
   });
 
 
@@ -3913,14 +4160,20 @@ function updateMapVisibility() {
     }
   );
 
+  ['gadderan-boundary-fill', 'gadderan-boundary-outline'].forEach((layerId) => {
+    if (map.getLayer(layerId)) {
+      map.setLayoutProperty(layerId, 'visibility', showGadderanBoundary ? 'visible' : 'none');
+    }
+  });
+
 
   [
 
-    'route-points',
-    'route-labels',
+      'route-points',
+      'route-point-circles',
+      'route-labels',
     'migration-route',
     'migration-route-highlight',
-    'shearing-location',
     'kugti-sanctuary-fill',
     'kugti-sanctuary-outline',
     'tandi-river-shadow',
@@ -3957,22 +4210,20 @@ function updateMapVisibility() {
     templeMarker
   ) {
 
-    templeMarker.getElement().style.display =
-      showKugtiContext
-        ? 'flex'
-        : 'none';
+    templeMarker.getElement().style.display = 'none';
 
   }
+
+  ['temple-point', 'temple-label', 'kugti-sanctuary-fill', 'kugti-sanctuary-outline'].forEach((layerId) => {
+    if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', showKugtiContext ? 'visible' : 'none');
+  });
 
 
   if (
     sanctuaryLabelMarker
   ) {
 
-    sanctuaryLabelMarker.getElement().style.display =
-      showKugtiContext
-        ? 'block'
-        : 'none';
+    sanctuaryLabelMarker.getElement().style.display = showKugtiContext ? 'block' : 'none';
 
   }
 
@@ -4010,7 +4261,7 @@ function updateMapVisibility() {
     flockMarker
   ) {
 
-    flockMarker.getElement().style.display = showRoute
+    flockMarker.getElement().style.display = showRoute && !STORY[currentStoryIndex]?.showFullRoute
       ? 'block'
       : 'none';
 
@@ -4023,11 +4274,9 @@ function updateMapVisibility() {
 
       updateRouteProgress(
 
-        getStoryRouteProgress(
-          STORY[
-            currentStoryIndex
-          ]
-        ),
+        STORY[currentStoryIndex]?.showFullRoute
+          ? 1
+          : getStoryRouteProgress(STORY[currentStoryIndex]),
         {
           migrationPhase:
             STORY[currentStoryIndex]?.migrationPhase,
@@ -4035,12 +4284,68 @@ function updateMapVisibility() {
           suppressFullRouteHighlight: ['darcha', 'ispur'].includes(STORY[currentStoryIndex]?.id),
           showBothRoutes: STORY[currentStoryIndex]?.id === 'full-route',
           fullRouteOverview: STORY[currentStoryIndex]?.id === 'full-route'
+            || STORY[currentStoryIndex]?.showFullRoute === true
         }
 
       );
 
   }
 
+  if (STORY[currentStoryIndex]?.showFullRoute === true) {
+    fadeGadderanMapLayers();
+  }
+
+}
+
+function fadeGadderanMapLayers() {
+  if (gadderanMapFadeFrame) cancelAnimationFrame(gadderanMapFadeFrame);
+  const startedAt = performance.now();
+  const duration = 1400;
+  const pointOpacity = [
+    'match', ['downcase', ['get', 'story_name']],
+    'bharmour', 0,
+    1
+  ];
+  const animate = (now) => {
+    const progress = Math.min(1, (now - startedAt) / duration);
+    const eased = progress * progress * (3 - 2 * progress);
+    ['migration-route', 'migration-route-highlight'].forEach((layerId) => {
+      if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'line-opacity', eased * (layerId.endsWith('highlight') ? 0.9 : 1));
+    });
+    ['route-labels', 'route-points'].forEach((layerId) => {
+      if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'text-opacity', eased);
+    });
+    if (map.getLayer('route-point-circles')) {
+      map.setPaintProperty('route-point-circles', 'circle-opacity', progress === 1 ? pointOpacity : eased);
+    }
+    if (progress < 1) {
+      gadderanMapFadeFrame = requestAnimationFrame(animate);
+    } else {
+      gadderanMapFadeFrame = null;
+    }
+  };
+  gadderanMapFadeFrame = requestAnimationFrame(animate);
+}
+
+function fadeBharmourMapArrival() {
+  const startedAt = performance.now();
+  const duration = 1300;
+  const pointOpacity = ['match', ['downcase', ['get', 'story_name']], 'bharmour', 0, 1];
+  const animate = (now) => {
+    const progress = Math.min(1, (now - startedAt) / duration);
+    const eased = progress * progress * (3 - 2 * progress);
+    ['migration-route', 'migration-route-highlight'].forEach((layerId) => {
+      if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'line-opacity', eased * (layerId.endsWith('highlight') ? 0.9 : 1));
+    });
+    ['route-labels', 'route-points'].forEach((layerId) => {
+      if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'text-opacity', eased);
+    });
+    if (map.getLayer('route-point-circles')) {
+      map.setPaintProperty('route-point-circles', 'circle-opacity', progress === 1 ? pointOpacity : eased);
+    }
+    if (progress < 1) requestAnimationFrame(animate);
+  };
+  requestAnimationFrame(animate);
 }
 
 
@@ -4420,6 +4725,19 @@ async function migrationCameraMove(
   const destination = STORY[toIndex];
   const travel = getTravelCamera(fromIndex, toIndex);
 
+  // Journey stops use the same straightforward camera treatment. The old
+  // multi-waypoint flybys were tied to the previous chapter registry and made
+  // the lower-route transitions especially abrupt.
+  await easeCamera({
+    center: destination.center,
+    zoom: destination.zoom,
+    pitch: destination.pitch,
+    bearing: destination.bearing,
+    duration: travel.duration1 + travel.duration2,
+    easing: (t) => t * t * t * (t * (t * 6 - 15) + 10)
+  });
+  return;
+
   if (
     destination.migrationPhase === 'autumn-return'
   ) {
@@ -4682,6 +5000,8 @@ async function enterStateCaseStudy(caseStudy) {
 
     currentStoryIndex =
       0;
+    bharmourIntroShown = false;
+    document.body.classList.add('initial-journey-flyin');
 
     setScenePhase('transition', STORY[0].id);
     journeyProgress = routeStartProgress;
@@ -4697,6 +5017,11 @@ async function enterStateCaseStudy(caseStudy) {
       3000
 
     );
+
+    // Keep the fly-in free of exhibition chrome; reveal the opening scene
+    // only after the camera reaches the Gadderan framing.
+    setScenePhase('arrival', STORY[0].id);
+    document.body.classList.remove('initial-journey-flyin');
 
 
     atlasMode =
@@ -4747,6 +5072,8 @@ async function enterStateCaseStudy(caseStudy) {
 
 
   finally {
+
+    document.body.classList.remove('initial-journey-flyin');
 
     cameraAnimating =
       false;
@@ -4947,6 +5274,15 @@ async function goToChapter(
       destinationIndex
     ];
 
+  if (STORY[currentStoryIndex]?.id === 'circle' && destination.id !== 'circle') {
+    document.body.classList.add('gadderan-split-departing');
+  }
+
+  // Start the next chapter's narration from the same user gesture that
+  // advanced the story. This keeps browser autoplay policies satisfied while
+  // the camera and flock transition continue.
+  loadNarrationForChapter(destination, { autoplay: true });
+
   cancelLocationReveal();
 
 
@@ -4996,12 +5332,14 @@ async function goToChapter(
     && destinationIndex >= 1
   ) {
 
-    [
-      'route-points',
-      'route-labels',
+  [
+    'route-points',
+    'route-point-circles',
+    'route-labels',
       'migration-route',
       'migration-route-highlight',
-      'shearing-location',
+      'temple-point',
+      'temple-label',
       'kugti-sanctuary-fill',
       'kugti-sanctuary-outline'
     ].forEach(
@@ -5023,6 +5361,8 @@ async function goToChapter(
     );
 const isAutumnReturn =
   destination.migrationPhase === 'autumn-return';
+const snapFlockToBharmour = destination.id === 'bharmour'
+  && STORY[previousIndex]?.showFullRoute === true;
 
 const targetProgress =
   getStoryRouteProgress(destination);
@@ -5030,7 +5370,8 @@ const targetProgress =
 if (Number.isFinite(targetProgress)) {
   const isInitialBharmour =
   destination.id === 'bharmour' &&
-  previousIndex === 0;
+  previousIndex === 0 &&
+  STORY[previousIndex]?.showFullRoute !== true;
 
   if (isInitialBharmour) {
 
@@ -5043,7 +5384,8 @@ if (Number.isFinite(targetProgress)) {
       season: getChapterSeason(destination),
       suppressFullRouteHighlight: ['darcha', 'ispur'].includes(destination.id),
       showBothRoutes: destination.id === 'full-route',
-      fullRouteOverview: destination.id === 'full-route'
+       fullRouteOverview: destination.id === 'full-route',
+       animateFlock: !snapFlockToBharmour
     }
   );
 
@@ -5059,7 +5401,8 @@ if (Number.isFinite(targetProgress)) {
       season: getChapterSeason(destination),
       suppressFullRouteHighlight: ['darcha', 'ispur'].includes(destination.id),
       showBothRoutes: destination.id === 'full-route',
-      fullRouteOverview: destination.id === 'full-route'
+       fullRouteOverview: destination.id === 'full-route',
+       animateFlock: !snapFlockToBharmour
     }
   );
 
@@ -5142,6 +5485,13 @@ if (Number.isFinite(targetProgress)) {
 
       );
 
+      // At Dehra Gopipur the flock reaches the bridge before the narrative
+      // advances. Keep the existing route animation running while the camera
+      // arrives, then hold the scene long enough to see the crossing.
+      if (destination.id === 'dehra-gopipur') {
+        await new Promise((resolve) => setTimeout(resolve, 2200));
+      }
+
     }
 
 
@@ -5212,6 +5562,7 @@ window.addEventListener(
       cameraAnimating
       ||
       scrollLocked
+      || conclusionActive
     ) {
 
       return;
@@ -5231,6 +5582,13 @@ window.addEventListener(
 
     }
 
+
+    if (event.deltaY > 0 && STORY[currentStoryIndex]?.id === 'ispur') {
+      scrollLocked = true;
+      openConclusion();
+      setTimeout(() => { scrollLocked = false; }, 900);
+      return;
+    }
 
     scrollLocked =
       true;
@@ -5417,6 +5775,24 @@ map.on(
         });
       } catch (error) {
         console.warn('Himachal district boundaries unavailable:', error);
+      }
+
+      try {
+        const gadderanResponse = await fetch(GADDERAN_BOUNDARY_URL);
+        if (!gadderanResponse.ok) throw new Error(`Could not load Gadderan boundary: ${gadderanResponse.status}`);
+        map.addSource('gadderan-boundary', { type: 'geojson', data: await gadderanResponse.json() });
+        map.addLayer({
+          id: 'gadderan-boundary-fill', type: 'fill', source: 'gadderan-boundary',
+          layout: { visibility: 'none' },
+          paint: { 'fill-color': '#d2a55d', 'fill-opacity': 0.12 }
+        });
+        map.addLayer({
+          id: 'gadderan-boundary-outline', type: 'line', source: 'gadderan-boundary',
+          layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#e0b45d', 'line-width': 2, 'line-opacity': 0.9 }
+        });
+      } catch (error) {
+        console.warn('Gadderan boundary unavailable:', error);
       }
 
 
@@ -5669,7 +6045,7 @@ map.on(
             visibility: 'none'
           },
           paint: {
-            'line-color': '#8fa66f',
+            'line-color': '#f18700',
             'line-width': [
               'interpolate',
               ['linear'],
@@ -6047,21 +6423,13 @@ map.on(
             map.setPaintProperty(
               'tandi-river-flow',
               'line-gradient',
-              [
-                'interpolate',
-                ['linear'],
-                ['line-progress'],
-                0,
-                'rgba(195, 245, 251, 0.08)',
-                phase,
-                'rgba(195, 245, 251, 0.08)',
-                phase + 0.08,
-                'rgba(225, 255, 255, 0.88)',
-                phase + 0.16,
-                'rgba(195, 245, 251, 0.08)',
-                1,
-                'rgba(195, 245, 251, 0.08)'
-              ]
+              lineProgressGradient([
+                [0, 'rgba(195, 245, 251, 0.08)'],
+                [phase, 'rgba(195, 245, 251, 0.08)'],
+                [phase + 0.08, 'rgba(225, 255, 255, 0.88)'],
+                [phase + 0.16, 'rgba(195, 245, 251, 0.08)'],
+                [1, 'rgba(195, 245, 251, 0.08)']
+              ])
             );
 
           }
@@ -6118,8 +6486,19 @@ map.on(
               'Route stop';
 
 
-            feature.properties.story_name =
-              name;
+            const titleCase = (value) => String(value)
+              .toLowerCase()
+              .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+            feature.properties.story_name = titleCase(name);
+
+            if (feature.geometry?.type === 'Point') {
+              const snappedProgress = getRouteProgressForCoordinate(feature.geometry.coordinates);
+              const snappedCoordinate = Number.isFinite(snappedProgress)
+                ? getRouteCoordinate(snappedProgress)
+                : null;
+              if (snappedCoordinate) feature.geometry.coordinates = snappedCoordinate;
+            }
 
 
             const normalised =
@@ -6177,6 +6556,29 @@ map.on(
 
       );
 
+      map.addLayer({
+        id: 'route-point-circles',
+        type: 'circle',
+        source: 'story-points',
+        layout: { visibility: 'none' },
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 2.5, 14, 4.5],
+          'circle-opacity': [
+            'match', ['downcase', ['get', 'story_name']],
+            'bharmour', 0,
+            1
+          ],
+          'circle-color': [
+            'match', ['downcase', ['get', 'story_name']],
+            'darcha', '#f18700',
+            'ambota', '#55aadd',
+            'shiv bari', '#55aadd',
+            'ispur', '#55aadd',
+            '#ffffff'
+          ],
+          'circle-stroke-width': 0
+        }
+      });
 
       try {
         const scaleSpreadResponse = await fetch(SCALE_SPREAD_POINTS_URL);
@@ -6220,39 +6622,12 @@ map.on(
             'none',
 
           'text-field': [
-
-            'match',
-
-            [
-              'get',
-              'story_type'
-            ],
-
-            'home',
-            '△',
-
-            'destination',
-            '◇',
-
-            '●'
-
+            'match', ['get', 'story_type'],
+            'home', '△',
+            ''
           ],
 
-          'text-size': [
-
-            'match',
-
-            [
-              'get',
-              'story_type'
-            ],
-
-            'stop',
-            13,
-
-            19
-
-          ],
+          'text-size': 14,
 
           'text-allow-overlap':
             true,
@@ -6367,7 +6742,7 @@ map.on(
             '✂  Shearing',
 
           'text-size':
-            14,
+            13,
 
           'text-offset': [
             2.2,
@@ -6436,6 +6811,9 @@ map.on(
 
           'text-anchor':
             'top',
+
+          'text-letter-spacing':
+            0.02,
 
           'text-allow-overlap':
             false
@@ -6556,12 +6934,29 @@ map.on(
         paint: {
           'circle-radius': 5,
           'circle-color':
-            '#f4c25b',
-          'circle-stroke-width': 2,
-          'circle-stroke-color':
-            '#2b2117'
+            '#ffffff',
+          'circle-stroke-width': 0
         }
 
+      });
+
+      map.addLayer({
+        id: 'temple-label',
+        type: 'symbol',
+        source: 'cultural-site',
+        layout: {
+          visibility: 'none',
+          'text-field': 'Kartik Swami Temple',
+          'text-size': 13,
+          'text-offset': [0, 1.45],
+          'text-anchor': 'top',
+          'text-allow-overlap': true
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-halo-color': 'rgba(15, 15, 12, 0.92)',
+          'text-halo-width': 2
+        }
       });
 
 
@@ -6636,6 +7031,25 @@ map.on(
 
       });
 
+
+      map.addLayer({
+        id: 'kugti-sanctuary-label',
+        type: 'symbol',
+        source: 'kugti-sanctuary',
+        layout: {
+          visibility: 'none',
+          'text-field': 'Kugti Wildlife Sanctuary',
+          'text-size': 13,
+          'text-offset': [0, 1.45],
+          'text-anchor': 'top',
+          'text-allow-overlap': true
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-halo-color': 'rgba(15, 15, 12, 0.92)',
+          'text-halo-width': 2
+        }
+      });
 
       map.moveLayer(
         'kugti-sanctuary-fill',

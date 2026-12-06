@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&display=swap');
+
 /* ============================================================
    PASTORALISM ATLAS
    ============================================================ */
@@ -24,6 +26,7 @@ body {
   background: #11130f;
 
   font-family:
+    'Nunito Sans',
     Inter,
     Helvetica,
     Arial,
@@ -1000,7 +1003,6 @@ body::after {
   display: none;
 }
 
-
 .story-image {
   display: block;
 
@@ -1008,9 +1010,9 @@ body::after {
 
   width: 100%;
 
-  max-height: 210px;
+  max-height: 330px;
 
-  object-fit: cover;
+  object-fit: contain;
 
   border:
     1px solid
@@ -1051,9 +1053,15 @@ body::after {
 
 
 .story-image-secondary {
-  width: 38%;
-
+  width: 100%;
   object-position: center;
+}
+
+#story-media:has(.story-image + .story-image) .story-image {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 50%;
+  max-height: 300px;
 }
 
 
@@ -1814,6 +1822,12 @@ body.image-viewer-open {
   background: rgba(124, 155, 114, 0.24);
 }
 
+.legend-home { color: #ffffff; }
+.legend-summer-destination { color: #f18700; }
+.legend-winter-destination { color: #55aadd; }
+.legend-route-summer::before { background: #f18700; }
+.legend-route-winter::before { background: #55aadd; }
+
 
 /* ============================================================
    MAP CONTEXT MARKERS
@@ -2140,13 +2154,15 @@ body.scene-discovery .map-toolbox { opacity: 1; pointer-events: auto; transition
 
 
 .sanctuary-label-marker {
-  border-color: rgba(154, 184, 139, 0.5);
-
-  color: #b7d0a9;
-
-  font-size: 11px;
-
-  font-style: italic;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #ffffff;
+  font-family: 'Nunito Sans', Inter, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 500;
+  text-shadow: 0 2px 8px rgba(0,0,0,.95);
 }
 
 
@@ -2561,12 +2577,19 @@ body.scene-discovery .map-toolbox { opacity: 1; pointer-events: auto; transition
    EXHIBITION JOURNEY UI
    ============================================================ */
 #exhibition-ui { position: fixed; inset: 0; z-index: 24; pointer-events: none; color: #f4f0e6; }
-#floating-photo { position: fixed; left: 43%; top: 63%; z-index: 26; display: grid; width: 188px; padding: 0; border: 1px solid rgba(255,255,255,.42); background: #151812; color: #f4f0e6; opacity: 0; transform: translateY(12px) scale(.96); pointer-events: none; cursor: zoom-in; box-shadow: 0 16px 38px rgba(0,0,0,.4); transition: opacity .45s ease, transform .45s ease, left .3s ease, top .3s ease; }
+#floating-photo { position: fixed; left: 43%; top: 63%; z-index: 26; display: grid; width: 480px; padding: 0; border: 1px solid rgba(255,255,255,.42); background: #151812; color: #f4f0e6; opacity: 0; transform: translateY(12px) scale(.96); pointer-events: none; cursor: zoom-in; box-shadow: 0 16px 38px rgba(0,0,0,.4); transition: opacity .45s ease, transform .45s ease, left .3s ease, top .3s ease; }
 #floating-photo.visible { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
-#floating-photo img { display: block; width: 100%; height: 118px; object-fit: cover; }
-#floating-photo .floating-caption { padding: 8px 9px; font-size: 9px; letter-spacing: .08em; text-align: left; text-transform: uppercase; color: #e4bb72; }
-#floating-photo i { position: absolute; top: 4px; right: 6px; font-style: normal; font-size: 17px; color: white; text-shadow: 0 1px 5px #000; }
-.journey-identity { position: absolute; top: 30px; left: 42px; width: min(370px, 32vw); text-shadow: 0 2px 18px #111; }
+#floating-photo .floating-images { display: flex; gap: 6px; width: 100%; min-height: 0; padding: 14px; background: #151812; }
+#floating-photo img { display: block; flex: 1 1 0; min-width: 0; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 10px; background: #151812; }
+#floating-photo .floating-caption { padding: 12px 14px; font-size: 13px; line-height: 1.45; letter-spacing: .02em; text-align: left; text-transform: none; color: #f0ca81; }
+#floating-photo.has-multiple .floating-caption { padding-bottom: 58px; }
+#floating-photo .floating-preview-arrow { position: absolute; bottom: 12px; z-index: 2; display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid rgba(255,255,255,.7); border-radius: 50%; background: rgba(8,10,8,.84); color: #fff5d6; cursor: pointer; font: 20px/1 'Nunito Sans', sans-serif; text-shadow: 0 2px 6px #000; }
+#floating-photo .floating-preview-arrow:hover, #floating-photo .floating-preview-arrow:focus-visible { border-color: #f0ca81; background: rgba(8,10,8,.95); outline: none; }
+#floating-photo .floating-preview-arrow[hidden] { display: none !important; }
+#floating-photo .floating-preview-previous { left: 12px; }
+#floating-photo .floating-preview-next { right: 12px; }
+#floating-photo i { position: absolute; top: 10px; right: 10px; z-index: 3; display: grid; width: 30px; height: 30px; place-items: center; border-radius: 50%; background: rgba(8,10,8,.82); font-style: normal; font-size: 20px; line-height: 1; color: white; text-shadow: 0 1px 5px #000; }
+.journey-identity { position: absolute; top: 30px; left: 42px; width: min(370px, 32vw); text-shadow: 0 2px 18px #111; pointer-events: auto; }
 .identity-kicker, .rail-kicker, .mini-map-heading, .elevation-heading, .map-scale-note { font-size: 9px; letter-spacing: .16em; text-transform: uppercase; color: #e4bb72; }
 .journey-identity h2 { margin: 7px 0 6px; font: 400 clamp(22px, 2.2vw, 34px)/.98 Georgia, serif; letter-spacing: -.035em; }
 .journey-identity p { margin: 0; max-width: 290px; color: rgba(246,242,233,.7); font-size: 12px; line-height: 1.5; }
@@ -2621,8 +2644,10 @@ body.exploration-mode .journey-rail { border-color: #e4bb72; }
   .map-toolbox { left: 10px; bottom: 12px; }
   .map-toolbox .map-scale-note { display: none; }
   .map-toolbox button { min-width: 35px; }
-  #floating-photo { left: 14px; top: 47%; width: 145px; }
-  #floating-photo img { height: 88px; }
+  #floating-photo { left: 14px; top: 47%; width: min(330px, calc(100vw - 28px)); }
+  #floating-photo .floating-images { min-height: 185px; }
+  #floating-photo img { height: 220px; }
+  #floating-photo .floating-preview-arrow { bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .journey-rail, .season-choice, .journey-actions button { transition: none; } }
 
@@ -2696,6 +2721,22 @@ body.case-study-active .maplibregl-ctrl-scale { margin-left: 28px; margin-bottom
 #journey-identity-location { margin-top: 12px; color: #f0ca81; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; }
 #journey-identity-title { margin-top: 7px; }
 #journey-identity-subtitle { margin-top: 8px; }
+#narration-controls { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.2); font-family: 'Nunito Sans', Inter, Helvetica, Arial, sans-serif; }
+.narration-heading, .narration-controls-row { display: flex; align-items: center; gap: 8px; }
+.narration-heading { justify-content: space-between; color: #e0b45d; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
+.narration-heading label { margin-left: auto; color: rgba(246,242,233,.55); font-size: 8px; }
+#narration-language { padding: 3px 5px; border: 1px solid rgba(255,255,255,.25); background: #171a15; color: #f4f0e6; font: inherit; font-size: 9px; }
+.narration-controls-row { margin-top: 8px; }
+#narration-play { min-width: 52px; padding: 4px 8px; border: 1px solid rgba(224,180,93,.7); background: transparent; color: #f2d18d; cursor: pointer; font: inherit; font-size: 9px; }
+#narration-play:disabled, #narration-progress:disabled { opacity: .42; cursor: not-allowed; }
+#narration-time { color: rgba(246,242,233,.65); font-size: 9px; }
+#narration-progress { display: block; width: 100%; margin: 7px 0 3px; accent-color: #e0b45d; }
+#narration-status { min-height: 12px; color: rgba(246,242,233,.5); font-size: 8px; }
+.journey-identity { text-align: left; }
+.journey-identity #journey-identity-title,
+.journey-identity #journey-identity-location,
+.journey-identity #journey-identity-subtitle,
+.journey-identity #narration-controls { text-align: left !important; }
 .narrative-control-row { display: flex; align-items: center; justify-content: space-between; padding-bottom: 9px; border-bottom: 1px solid rgba(255,255,255,.22); }
 .journey-identity { transition: opacity 360ms ease, transform 360ms ease; }
 .journey-identity.content-leaving { opacity: 0; transform: translateY(6px); }
@@ -2713,8 +2754,8 @@ body.case-study-active .maplibregl-ctrl-scale { margin-left: 28px; margin-bottom
 #conclusion-prompt { display: block; width: 100%; margin-top: 14px; padding: 10px 0; border: 0; border-top: 1px solid rgba(228,187,114,.65); background: transparent; color: #f0ca81; text-align: left; cursor: pointer; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
 #conclusion-prompt[hidden] { display: none; }
 #conclusion-prompt:hover, #conclusion-prompt:focus-visible { color: #fff1c8; outline: none; }
-#conclusion-screen { position: fixed; inset: 0; z-index: 40; display: grid; grid-template-columns: minmax(280px, 42vw) minmax(320px, 480px); align-items: center; justify-content: center; gap: clamp(35px, 8vw, 130px); padding: 7vh 8vw; visibility: hidden; opacity: 0; pointer-events: none; background: #10140f; transition: opacity 900ms ease, visibility 900ms ease; }
-body.conclusion-active #conclusion-screen { visibility: visible; opacity: 1; pointer-events: auto; }
+#conclusion-screen { position: fixed; inset: 0; z-index: 40; display: grid; grid-template-columns: minmax(280px, 42vw) minmax(320px, 480px); align-items: center; justify-content: center; gap: clamp(35px, 8vw, 130px); padding: 7vh 8vw; visibility: hidden; opacity: 0; transform: translateY(100%); pointer-events: none; background: #10140f; transition: opacity 900ms ease, visibility 900ms ease, transform 900ms cubic-bezier(.22,.8,.28,1); }
+body.conclusion-active #conclusion-screen { visibility: visible; opacity: 1; transform: translateY(0); pointer-events: auto; }
 .conclusion-image-wrap { align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
 #conclusion-portrait { display: block; width: 100%; max-height: 82vh; object-fit: contain; object-position: center; opacity: 0; transform: translateY(10px); transition: opacity 900ms 300ms ease, transform 900ms 300ms ease; }
 body.conclusion-active #conclusion-portrait { opacity: 1; transform: translateY(0); }
@@ -3341,15 +3382,116 @@ body.scene-arrival .narrative-panel { opacity: 1 !important; transform: none !im
    uses the existing dynamic markup so it sits directly on the rail. */
 .map-toolbox #custom-scale-bar { background: transparent !important; border: 0 !important; box-shadow: none !important; }
 
-#image-viewer-caption { max-width: min(760px, 82vw); margin: 10px auto 0; color: rgba(246,242,233,.78); font: 10px/1.4 Inter, Helvetica, Arial, sans-serif; letter-spacing: .04em; text-align: center; }
+#image-viewer-caption { max-width: min(860px, 82vw); margin: 14px auto 0; color: rgba(246,242,233,.86); font: 14px/1.55 'Nunito Sans', Inter, Helvetica, Arial, sans-serif; letter-spacing: .02em; text-align: center; }
 
 /* Larger exhibition-scale geographic photograph. */
 #floating-photo { width: 300px !important; }
 #floating-photo img { width: 100%; height: 190px !important; object-fit: cover; }
 #floating-photo .floating-caption { font-size: 11px; line-height: 1.35; }
+
+/* Final touch/display refinements. */
+.journey-identity #journey-identity-title,
+.journey-identity #journey-identity-location,
+.journey-identity #journey-identity-subtitle { text-align: left !important; }
+#floating-photo .floating-caption {
+  padding: 12px 14px;
+  color: #fff5d6;
+  background: rgba(8, 10, 8, .78);
+  font: 600 14px/1.5 'Nunito Sans', Inter, Helvetica, Arial, sans-serif;
+  letter-spacing: .01em;
+  text-shadow: 0 2px 8px rgba(0,0,0,.95);
+  border-radius: 0 0 22px 6px;
+}
+
+#floating-photo {
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.36);
+  border-radius: 22px 6px 22px 6px;
+}
+#floating-photo .floating-images {
+  border-radius: 20px 4px 0 0;
+}
+
+#floating-photo { border-radius: 16px; }
+#floating-photo .floating-images { border-radius: 16px 16px 0 0; }
+#floating-photo .floating-caption { border-radius: 0 0 16px 16px; }
+#floating-photo { width: 480px !important; }
+#floating-photo img { height: auto !important; aspect-ratio: 3 / 2; object-fit: contain; }
+#floating-photo .floating-caption { padding-bottom: 12px !important; }
+#floating-photo.has-multiple .floating-caption { padding-bottom: 58px !important; }
+#floating-photo .floating-preview-arrow { bottom: 12px; width: 28px; height: 28px; font-size: 20px; }
+
+#conclusion-screen {
+  grid-template-columns: minmax(420px, 52vw) minmax(320px, 420px);
+  gap: clamp(28px, 6vw, 100px);
+}
+#conclusion-portrait {
+  max-height: 90vh;
+  transform: translateY(10px) scale(1.08);
+}
+body.conclusion-active #conclusion-portrait { transform: translateY(0) scale(1.08); }
+@media (pointer: coarse) {
+  #narration-play { min-width: 112px; min-height: 46px; font-size: 14px; }
+  #narration-language { min-height: 42px; padding: 8px 10px; font-size: 14px; }
+  #narration-progress { height: 28px; }
+  .map-toolbox button, #journey-menu-toggle { min-width: 44px !important; min-height: 44px !important; }
+  .journey-step-controls button { min-width: 44px !important; min-height: 44px !important; }
+  #floating-photo .floating-caption { font-size: 15px; line-height: 1.5; }
+}
+
+@media (max-width: 650px) {
+  #floating-photo { width: min(330px, calc(100vw - 28px)) !important; }
+  #floating-photo img { height: 220px !important; }
+  #floating-photo .floating-preview-arrow { bottom: 12px; }
+  #conclusion-screen { grid-template-columns: 1fr; gap: 18px; }
+  #conclusion-portrait { width: min(88vw, 520px); max-height: 62vh; transform: translateY(10px) scale(1.04); }
+  body.conclusion-active #conclusion-portrait { transform: translateY(0) scale(1.04); }
+}
 @media (max-width: 650px) {
   #floating-photo { width: 220px !important; }
   #floating-photo img { height: 140px !important; }
+}
+@media (max-width: 650px) {
+  #floating-photo { width: min(330px, calc(100vw - 28px)) !important; }
+  #floating-photo img { height: auto !important; aspect-ratio: 3 / 2; }
+}
+
+/* Chapter 00 only: immersive image over the left side of the existing map,
+   with the live Gadderan terrain and boundary retained on the right. */
+#gadderan-split-layout { position: fixed; inset: 0; z-index: 23; display: none; grid-template-columns: minmax(0, 60%) minmax(0, 40%); grid-template-rows: minmax(0, 1fr) auto; gap: 1vh 2vw; padding: 5vh 3vw 11vh; pointer-events: none; }
+body.gadderan-split-active #gadderan-split-layout { display: grid; }
+body.gadderan-split-active .journey-identity,
+body.gadderan-split-active .journey-rail,
+body.gadderan-split-active #floating-photo { opacity: 0; pointer-events: none; }
+body.gadderan-split-active .journey-rail { display: none; }
+body.gadderan-split-departing #gadderan-split-layout { opacity: 0; transform: translateX(-8%); transition: opacity 900ms ease, transform 900ms cubic-bezier(.2,.7,.2,1); }
+body.initial-journey-flyin .journey-identity,
+body.initial-journey-flyin .journey-rail,
+body.initial-journey-flyin .map-toolbox,
+body.initial-journey-flyin #floating-photo,
+body.initial-journey-flyin #gadderan-split-layout { opacity: 0; pointer-events: none; }
+body.scene-arrival .flock-marker { opacity: 0; transition: opacity 900ms ease; }
+body.scene-discovery .flock-marker { opacity: 1; }
+body.scene-arrival .journey-identity.arrival-reveal { animation: arrivalGroup 1100ms cubic-bezier(.2,.7,.2,1) both; }
+body.scene-arrival .journey-identity.arrival-reveal #journey-identity-location { animation: arrivalTitle 800ms 180ms cubic-bezier(.2,.7,.2,1) both; }
+body.scene-arrival .journey-identity.arrival-reveal #journey-identity-title { animation: arrivalTitle 800ms 300ms cubic-bezier(.2,.7,.2,1) both; }
+body.scene-arrival .journey-identity.arrival-reveal #journey-identity-subtitle { animation: arrivalTitle 800ms 450ms cubic-bezier(.2,.7,.2,1) both; }
+body.scene-arrival .journey-rail.arrival-reveal { animation: arrivalGroup 1200ms 180ms cubic-bezier(.2,.7,.2,1) both; }
+.gadderan-split-image-column { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; padding: 14px; background: linear-gradient(180deg, rgba(7,9,7,.9), rgba(7,9,7,.72)); border: 1px solid rgba(255,255,255,.2); border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.4); }
+#gadderan-split-image { display: block; width: 100%; min-height: 0; flex: 1 1 auto; object-fit: contain; border-radius: 12px; cursor: zoom-in; }
+#gadderan-split-image { width: 90%; height: 90%; flex: 0 1 90%; align-self: center; animation: gadderanImageFromLeft 1200ms cubic-bezier(.2,.7,.2,1) both; }
+@keyframes gadderanImageFromLeft { from { opacity: 0; transform: translateX(-8%); } to { opacity: 1; transform: translateX(0); } }
+.gadderan-split-copy { grid-column: 1 / -1; grid-row: 2; align-self: end; max-width: 980px; margin: 0 0 0 1vw; padding: 8px 20px; color: #f7f2e8; text-shadow: 0 2px 14px rgba(0,0,0,.9); pointer-events: auto; }
+#gadderan-split-eyebrow { color: #e0b45d; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; }
+#gadderan-split-title { margin: 7px 0 5px; font: 400 clamp(30px, 3.3vw, 58px)/.98 Georgia, serif; }
+#gadderan-split-location { color: #f0ca81; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; }
+#gadderan-split-caption { margin-top: 12px; color: #fff1c8; font: 600 clamp(14px, 1.15vw, 19px)/1.45 'Nunito Sans', Inter, Helvetica, Arial, sans-serif; text-shadow: 0 2px 12px rgba(0,0,0,.95); }
+#gadderan-split-text { max-width: 650px; margin: 12px 0 0; color: rgba(246,242,233,.88); font: 500 clamp(13px, 1.05vw, 17px)/1.55 'Nunito Sans', Inter, Helvetica, Arial, sans-serif; }
+#gadderan-split-credit { margin-top: 8px; color: rgba(246,242,233,.62); font-size: 9px; letter-spacing: .04em; }
+@media (max-width: 800px) {
+  #gadderan-split-layout { grid-template-columns: 1fr; grid-template-rows: auto auto; gap: 12px; overflow-y: auto; padding: 68px 14px 70px; }
+  .gadderan-split-image-column { grid-column: 1; grid-row: 1; min-height: 52vh; }
+  .gadderan-split-copy { grid-column: 1; grid-row: 2; margin: 0; padding: 10px 4px; }
 }
 
 /* Chapter photo transition: restrained departure/arrival fades only. */
