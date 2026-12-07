@@ -125,8 +125,6 @@ body::after {
 .atlas-intro {
   position: absolute;
 
-  left: 52px;
-
   top: 50%;
 
   width: min(
@@ -298,6 +296,9 @@ body::after {
 
 
 }
+
+/* Atlas case-study markers are not part of the visitor-facing journey. */
+body.case-study-active .case-study-marker { display: none !important; }
 
 
 /* ============================================================
@@ -2395,8 +2396,6 @@ body.scene-discovery .map-toolbox { opacity: 1; pointer-events: auto; transition
 ) {
 
   .atlas-intro {
-    left: 30px;
-
     width: 44vw;
   }
 
@@ -2441,8 +2440,6 @@ body.scene-discovery .map-toolbox { opacity: 1; pointer-events: auto; transition
 ) {
 
   .atlas-intro {
-    left: 22px;
-
     right: 22px;
 
     bottom: 35px;
@@ -2582,6 +2579,7 @@ body.scene-discovery .map-toolbox { opacity: 1; pointer-events: auto; transition
 #floating-photo .floating-images { display: flex; gap: 6px; width: 100%; min-height: 0; padding: 14px; background: #151812; }
 #floating-photo img { display: block; flex: 1 1 0; min-width: 0; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 10px; background: #151812; }
 #floating-photo .floating-caption { padding: 12px 14px; font-size: 13px; line-height: 1.45; letter-spacing: .02em; text-align: left; text-transform: none; color: #f0ca81; }
+#floating-photo .floating-caption { white-space: pre-line; }
 #floating-photo.has-multiple .floating-caption { padding-bottom: 58px; }
 #floating-photo .floating-preview-arrow { position: absolute; bottom: 12px; z-index: 2; display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid rgba(255,255,255,.7); border-radius: 50%; background: rgba(8,10,8,.84); color: #fff5d6; cursor: pointer; font: 20px/1 'Nunito Sans', sans-serif; text-shadow: 0 2px 6px #000; }
 #floating-photo .floating-preview-arrow:hover, #floating-photo .floating-preview-arrow:focus-visible { border-color: #f0ca81; background: rgba(8,10,8,.95); outline: none; }
@@ -2647,7 +2645,7 @@ body.exploration-mode .journey-rail { border-color: #e4bb72; }
   #floating-photo { left: 14px; top: 47%; width: min(330px, calc(100vw - 28px)); }
   #floating-photo .floating-images { min-height: 185px; }
   #floating-photo img { height: 220px; }
-  #floating-photo .floating-preview-arrow { bottom: 12px; }
+#floating-photo .floating-preview-arrow { bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .journey-rail, .season-choice, .journey-actions button { transition: none; } }
 
@@ -3229,6 +3227,39 @@ body.scene-arrival .narrative-panel { opacity: 1 !important; transform: none !im
 .journey-step-controls button:disabled { opacity: .3; cursor: not-allowed; }
 @media (max-width: 650px) { .journey-step-controls button { width: 26px !important; height: 26px !important; min-width: 26px !important; min-height: 26px !important; font-size: 18px; } }
 
+/* Himachal landing: begin with Mohan Lal's illustration, not the atlas
+   overview. The map remains mounted for the transition but is not exposed
+   until Begin Journey is selected. */
+body.landing-active #india-map { visibility: hidden; }
+body.landing-active #atlas-home { z-index: 80; pointer-events: auto; }
+body.landing-active::after,
+body:has(#atlas-home.landscape-fading)::after { display: none; }
+#atlas-home { overflow: hidden; background: transparent; }
+.opening-landing-image { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: transparent; }
+.opening-landing-image::after { display: none; }
+.opening-landing-image img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.atlas-intro, .atlas-intro * { font-family: 'Nunito Sans', Inter, Helvetica, Arial, sans-serif; }
+.atlas-intro { position: absolute; right: 3%; top: 10%; bottom: auto; width: min(36vw, 560px); max-width: 560px; display: flex; flex-direction: column; align-items: center; gap: 18px; transform: none; z-index: 1; text-align: center; text-shadow: 0 3px 24px rgba(0,0,0,.92); }
+.atlas-kicker { margin-bottom: 14px; color: #e4bb72; }
+.atlas-intro h1 { max-width: none; margin: 0; font-family: inherit; font-size: clamp(44px, 5vw, 78px); line-height: .98; text-align: center; }
+.atlas-intro p { width: 100%; margin: 0; text-align: center; font-size: clamp(14px, 1.35vw, 19px); font-style: italic; color: rgba(246,242,233,.86); }
+#overview-begin { margin: 0; padding: 0 0 8px; color: #f0ca81; font-size: 11px; letter-spacing: .2em; }
+.opening-credit { margin: 0; color: rgba(246,242,233,.58); font-size: 9px; letter-spacing: .06em; }
+body.landscape-introduction .journey-rail { display: none; }
+body.circle-chapter-active .journey-rail { display: none !important; }
+body.landscape-introduction .journey-identity { opacity: 1 !important; pointer-events: auto; }
+body.landscape-introduction #journey-identity-subtitle { display: none; }
+body.landscape-to-bharmour .journey-rail { display: none !important; }
+#atlas-home.landscape-fading { opacity: 0; pointer-events: none; transition: opacity 2100ms cubic-bezier(.2,.7,.2,1); }
+@media (max-width: 900px) {
+  .atlas-intro { right: 3%; width: min(44vw, 560px); }
+}
+@media (max-width: 650px) {
+  .atlas-intro { right: 3%; top: 8%; width: 86vw; max-width: 560px; }
+  .atlas-intro h1 { font-size: 42px; }
+  .atlas-intro p { font-size: 13px; }
+}
+
 /* Supplied sheep artwork replaces the former CSS silhouettes while retaining
    the original three-marker arrangement and animation classes. */
 .flock-sheep { width: 31px; height: 27px; border: 0; border-radius: 0; background: transparent; box-shadow: none; object-fit: contain; }
@@ -3456,43 +3487,132 @@ body.conclusion-active #conclusion-portrait { transform: translateY(0) scale(1.0
   #floating-photo img { height: auto !important; aspect-ratio: 3 / 2; }
 }
 
-/* Chapter 00 only: immersive image over the left side of the existing map,
-   with the live Gadderan terrain and boundary retained on the right. */
-#gadderan-split-layout { position: fixed; inset: 0; z-index: 23; display: none; grid-template-columns: minmax(0, 60%) minmax(0, 40%); grid-template-rows: minmax(0, 1fr) auto; gap: 1vh 2vw; padding: 5vh 3vw 11vh; pointer-events: none; }
-body.gadderan-split-active #gadderan-split-layout { display: grid; }
-body.gadderan-split-active .journey-identity,
-body.gadderan-split-active .journey-rail,
-body.gadderan-split-active #floating-photo { opacity: 0; pointer-events: none; }
-body.gadderan-split-active .journey-rail { display: none; }
-body.gadderan-split-departing #gadderan-split-layout { opacity: 0; transform: translateX(-8%); transition: opacity 900ms ease, transform 900ms cubic-bezier(.2,.7,.2,1); }
+/* Keep preview navigation on the image, rather than below the image card. */
+#floating-photo .floating-images { position: relative; }
+#floating-photo .floating-preview-arrow { bottom: 20px !important; width: 22px; height: 22px; font-size: 15px; }
+#floating-photo .floating-preview-previous { left: 20px; }
+#floating-photo .floating-preview-next { right: 20px; }
+#floating-photo.has-multiple .floating-caption { padding-bottom: 12px !important; }
+
+/* Minimal image navigation: the arrows sit directly over the image without
+   circular controls or a surrounding box. */
+#floating-photo .floating-preview-arrow {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 0;
+  text-shadow: 0 2px 6px rgba(0,0,0,.9);
+}
+#floating-photo .floating-preview-arrow:hover,
+#floating-photo .floating-preview-arrow:focus-visible {
+  background: transparent !important;
+  color: #f0ca81;
+  outline: none;
+}
+
+/* Give the language selector enough room inside the exhibition identity. */
+.narration-heading { justify-content: flex-end; }
+.narration-heading label { margin-left: 0; flex: 0 0 auto; }
+#narration-language { width: 92px; min-width: 92px; max-width: 100%; margin-right: 6px; flex: 0 0 auto; box-sizing: border-box; }
+
+/* Refined narration controls. */
+#narration-controls {
+  max-width: 360px;
+  padding: 12px 0 2px;
+  border-top-color: rgba(255,255,255,.16);
+}
+#narration-play,
+#narration-language {
+  border-radius: 8px;
+}
+#narration-play {
+  min-width: 72px;
+  padding: 7px 12px;
+  background: rgba(13,17,13,.58);
+  box-shadow: 0 4px 14px rgba(0,0,0,.16);
+  transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+#narration-play:hover:not(:disabled),
+#narration-play:focus-visible {
+  background: rgba(228,187,114,.14);
+  border-color: #f0ca81;
+  outline: none;
+  transform: translateY(-1px);
+}
+#narration-language {
+  min-height: 30px;
+  padding: 5px 9px;
+  padding-right: 27px;
+  background: rgba(13,17,13,.78);
+  border-color: rgba(255,255,255,.3);
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #f4f0e6 50%), linear-gradient(135deg, #f4f0e6 50%, transparent 50%);
+  background-position: calc(100% - 13px) 50%, calc(100% - 8px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+#narration-language::-ms-expand { display: none; }
+#narration-language:focus-visible {
+  border-color: #f0ca81;
+  outline: none;
+}
+#conclusion-screen,
+#conclusion-screen h2,
+#conclusion-screen p,
+#conclusion-screen button,
+#conclusion-narrative,
+#conclusion-caption {
+  font-family: 'Nunito Sans', Inter, Helvetica, Arial, sans-serif;
+}
+#narration-progress {
+  height: 5px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  #narration-play { min-height: 46px; }
+  #narration-language { min-height: 42px; }
+}
+/* Use the exhibition sans-serif consistently for chapter titles and controls. */
+#story-title,
+#journey-identity-title,
+#journey-rail-title,
+#narrative-title,
+#chapter-intro-title,
+#narration-controls,
+#narration-play,
+#narration-language,
+#map-legend,
+#legend-toggle,
+.map-toolbox,
+.map-toolbox button,
+.journey-step-controls button {
+  font-family: 'Nunito Sans', Inter, Helvetica, Arial, sans-serif;
+}
+
+/* Keep the enlarged carousel controls fully inside the image stage. */
+.image-viewer-close,
+.image-viewer-arrow { border-radius: 10px; }
+.image-viewer-close { top: 12px; right: 12px; }
+.image-viewer-arrow { width: 38px; height: 52px; }
+.image-viewer-previous { left: 12px; }
+.image-viewer-next { right: 12px; }
+.image-viewer-stage { overflow: visible; }
+@media (max-width: 650px) {
+  .journey-identity { padding-right: 28px !important; }
+  #narration-controls, .narration-heading { overflow: visible; }
+  .image-viewer-close { top: 8px; right: 8px; }
+  .image-viewer-previous { left: 8px; }
+  .image-viewer-next { right: 8px; }
+}
+
 body.initial-journey-flyin .journey-identity,
 body.initial-journey-flyin .journey-rail,
 body.initial-journey-flyin .map-toolbox,
-body.initial-journey-flyin #floating-photo,
-body.initial-journey-flyin #gadderan-split-layout { opacity: 0; pointer-events: none; }
+body.initial-journey-flyin #floating-photo { opacity: 0; pointer-events: none; }
 body.scene-arrival .flock-marker { opacity: 0; transition: opacity 900ms ease; }
 body.scene-discovery .flock-marker { opacity: 1; }
-body.scene-arrival .journey-identity.arrival-reveal { animation: arrivalGroup 1100ms cubic-bezier(.2,.7,.2,1) both; }
-body.scene-arrival .journey-identity.arrival-reveal #journey-identity-location { animation: arrivalTitle 800ms 180ms cubic-bezier(.2,.7,.2,1) both; }
-body.scene-arrival .journey-identity.arrival-reveal #journey-identity-title { animation: arrivalTitle 800ms 300ms cubic-bezier(.2,.7,.2,1) both; }
-body.scene-arrival .journey-identity.arrival-reveal #journey-identity-subtitle { animation: arrivalTitle 800ms 450ms cubic-bezier(.2,.7,.2,1) both; }
-body.scene-arrival .journey-rail.arrival-reveal { animation: arrivalGroup 1200ms 180ms cubic-bezier(.2,.7,.2,1) both; }
-.gadderan-split-image-column { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; padding: 14px; background: linear-gradient(180deg, rgba(7,9,7,.9), rgba(7,9,7,.72)); border: 1px solid rgba(255,255,255,.2); border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.4); }
-#gadderan-split-image { display: block; width: 100%; min-height: 0; flex: 1 1 auto; object-fit: contain; border-radius: 12px; cursor: zoom-in; }
-#gadderan-split-image { width: 90%; height: 90%; flex: 0 1 90%; align-self: center; animation: gadderanImageFromLeft 1200ms cubic-bezier(.2,.7,.2,1) both; }
-@keyframes gadderanImageFromLeft { from { opacity: 0; transform: translateX(-8%); } to { opacity: 1; transform: translateX(0); } }
-.gadderan-split-copy { grid-column: 1 / -1; grid-row: 2; align-self: end; max-width: 980px; margin: 0 0 0 1vw; padding: 8px 20px; color: #f7f2e8; text-shadow: 0 2px 14px rgba(0,0,0,.9); pointer-events: auto; }
-#gadderan-split-eyebrow { color: #e0b45d; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; }
-#gadderan-split-title { margin: 7px 0 5px; font: 400 clamp(30px, 3.3vw, 58px)/.98 Georgia, serif; }
-#gadderan-split-location { color: #f0ca81; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; }
-#gadderan-split-caption { margin-top: 12px; color: #fff1c8; font: 600 clamp(14px, 1.15vw, 19px)/1.45 'Nunito Sans', Inter, Helvetica, Arial, sans-serif; text-shadow: 0 2px 12px rgba(0,0,0,.95); }
-#gadderan-split-text { max-width: 650px; margin: 12px 0 0; color: rgba(246,242,233,.88); font: 500 clamp(13px, 1.05vw, 17px)/1.55 'Nunito Sans', Inter, Helvetica, Arial, sans-serif; }
-#gadderan-split-credit { margin-top: 8px; color: rgba(246,242,233,.62); font-size: 9px; letter-spacing: .04em; }
-@media (max-width: 800px) {
-  #gadderan-split-layout { grid-template-columns: 1fr; grid-template-rows: auto auto; gap: 12px; overflow-y: auto; padding: 68px 14px 70px; }
-  .gadderan-split-image-column { grid-column: 1; grid-row: 1; min-height: 52vh; }
-  .gadderan-split-copy { grid-column: 1; grid-row: 2; margin: 0; padding: 10px 4px; }
-}
 
 /* Chapter photo transition: restrained departure/arrival fades only. */
 #floating-photo { transition: opacity 400ms ease, transform 560ms cubic-bezier(.2,.7,.2,1), left 300ms ease, top 300ms ease !important; }
