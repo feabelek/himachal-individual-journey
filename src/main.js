@@ -688,7 +688,7 @@ atlasHome.id =
 
 atlasHome.innerHTML = `
   <div class="opening-landing-image">
-    <img src="${IMAGES.circle}" alt="The Circle of Gadderan illustration">
+    <img src="${IMAGES.circle}" alt="The Circle of Gadderan illustration" fetchpriority="high">
   </div>
   <div class="atlas-intro">
     <h1>The Circle of Gadderan</h1>
@@ -1473,8 +1473,6 @@ elevationProfileRenderer = createElevationProfile(
     }
   }
 );
-initializeMiniMap();
-
 function updateExhibitionRail() {
   if (atlasMode) return;
   const chapter = STORY[currentStoryIndex];
@@ -5265,6 +5263,7 @@ async function goToChapter(
     STORY[
       destinationIndex
     ];
+  if (destinationIndex >= 1) initializeMiniMap();
   const enteringBharmourFromLandscape = landscapeIntroductionActive && destination.id === 'bharmour';
 
   if (landscapeIntroductionActive) {
@@ -5678,6 +5677,7 @@ map.on(
 
   async () => {
 
+    storyReady = true;
     try {
 
       // ======================================================
