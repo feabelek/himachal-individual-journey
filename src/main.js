@@ -14,6 +14,7 @@ import {
   CASE_STUDIES,
   CHAPTER_DIALOGUES as HIMACHAL_DIALOGUES,
   IMAGES,
+  imageDerivative,
   ELEVATION_RANGES,
   HIMACHAL_CONCLUSION,
   SEASON_COLORS,
@@ -762,7 +763,7 @@ atlasHome.id =
 
 atlasHome.innerHTML = `
   <div class="opening-landing-image">
-    <img src="${IMAGES.circle}" alt="The Circle of Gadderan illustration" fetchpriority="high">
+    <img src="${imageDerivative(IMAGES.circle, 'display')}" alt="The Circle of Gadderan illustration" fetchpriority="high">
   </div>
   <div class="atlas-intro">
     <h1>The Circle of Gadderan</h1>
@@ -1412,10 +1413,11 @@ function bindStoryImages(
   const images = contentImages?.length
     ? contentImages.map((image, index) => ({
         ...image,
+        src: image.gallerySrc || image.src,
         alt: image.alt || `${chapter.location} image ${index + 1}`
       }))
     : [chapter.image, chapter.secondImage].filter(Boolean).map(
-        (src, index) => ({ src, alt: `${chapter.location} image ${index + 1}` })
+        (src, index) => ({ src: imageDerivative(src, 'gallery'), alt: `${chapter.location} image ${index + 1}` })
       );
 
   mediaElement.querySelectorAll(
@@ -1514,8 +1516,7 @@ exhibitionUI.innerHTML = `
          </dl>
        </section>
        <div class="conclusion-actions">
-        <button type="button" id="conclusion-return">Return to Ispur</button>
-        <button type="button" id="conclusion-restart">Restart journey</button>
+         <button type="button" id="conclusion-restart">Restart journey</button>
       </div>
     </div>
   </section>
@@ -1689,7 +1690,12 @@ document.querySelector('#journey-explore').addEventListener('click', () => {
   exhibitionMode = exhibitionMode === 'explore' ? 'guided' : 'explore';
   document.querySelector('#journey-explore').textContent = exhibitionMode === 'explore' ? 'Return to guided' : 'Explore map';
   scrollLocked = false;
-  if (exhibitionMode === 'explore' && !cameraAnimating) setScenePhase('discovery', STORY[currentStoryIndex]?.id);
+  if (exhibitionMode === 'explore') {
+    pauseFloatingPhoto();
+    if (!cameraAnimating) setScenePhase('discovery', STORY[currentStoryIndex]?.id);
+  } else {
+    resumeFloatingPhoto();
+  }
   exhibitionMode === 'explore' ? enableMapInteraction() : disableMapInteraction();
   document.body.classList.toggle('exploration-mode', exhibitionMode === 'explore');
 });
@@ -1737,6 +1743,7 @@ function formatScaleDistance(distance) {
 }
 
 const standardScaleDistances = [1000, 10000, 50000, 100000];
+let renderedScaleDistance = null;
 
 function renderCustomScaleBar() {
   const scale = document.querySelector('#custom-scale-bar');
@@ -1772,6 +1779,10 @@ function renderCustomScaleBar() {
           return score < closestScore ? candidate : closest;
         });
   const displayedDistance = selected.distance;
+  const north = document.querySelector('#north-glyph');
+  if (north) north.style.transform = `rotate(${-map.getBearing()}deg)`;
+  if (displayedDistance === renderedScaleDistance) return;
+  renderedScaleDistance = displayedDistance;
   const lineWidth = Math.max(24, Math.min(sampleWidth, selected.width));
   label.style.display = 'block';
   label.style.visibility = 'visible';
@@ -1786,8 +1797,6 @@ function renderCustomScaleBar() {
   line.style.setProperty('width', `${lineWidth}px`, 'important');
   line.style.setProperty('flex', `0 0 ${lineWidth}px`, 'important');
   label.textContent = formatScaleDistance(displayedDistance);
-  const north = document.querySelector('#north-glyph');
-  if (north) north.style.transform = `rotate(${-map.getBearing()}deg)`;
 }
 
 let customScaleBarFrame = null;
@@ -2085,7 +2094,7 @@ function updateFloatingPhoto(chapter) {
   floatingPhotoImages = (HIMACHAL_LOCATIONS[chapter?.id]?.images || [])
     .map((image) => ({ ...image, alt: chapter.location || 'Story photograph' }));
   if (!floatingPhotoImages.length && chapter?.image) {
-    floatingPhotoImages = [{ src: chapter.image, alt: chapter.location || 'Story photograph' }];
+    floatingPhotoImages = [{ src: imageDerivative(chapter.image, 'display'), alt: chapter.location || 'Story photograph' }];
   }
   floatingPhotoIndex = 0;
   const source = floatingPhotoImages[0]?.src;
@@ -2097,7 +2106,7 @@ function updateFloatingPhoto(chapter) {
   const nextPreviewImage = imageStrip.querySelector('.floating-preview-image-next');
   previewImage.src = floatingPhotoImages[0].src;
   previewImage.alt = floatingPhotoImages[0].alt;
-  previewImage.classList.toggle('floating-landscape-crop', floatingPhotoImages[0].src === IMAGES.passLandscape);
+  previewImage.classList.toggle('floating-landscape-crop', floatingPhotoImages[0].originalSrc === IMAGES.passLandscape);
   nextPreviewImage.src = '';
   nextPreviewImage.alt = '';
   nextPreviewImage.classList.remove('visible', 'floating-landscape-crop');
@@ -2116,14 +2125,14 @@ function showFloatingPhotoImage(index, { automatic = false } = {}) {
     if (transitionToken !== floatingPhotoTransitionToken) return;
     nextPreviewImage.src = image.src;
     nextPreviewImage.alt = image.alt;
-    nextPreviewImage.classList.toggle('floating-landscape-crop', image.src === IMAGES.passLandscape);
+    nextPreviewImage.classList.toggle('floating-landscape-crop', image.originalSrc === IMAGES.passLandscape);
     requestAnimationFrame(() => nextPreviewImage.classList.add('visible'));
     setTimeout(() => {
       if (transitionToken !== floatingPhotoTransitionToken) return;
       floatingPhotoIndex = index;
       currentPreviewImage.src = image.src;
       currentPreviewImage.alt = image.alt;
-      currentPreviewImage.classList.toggle('floating-landscape-crop', image.src === IMAGES.passLandscape);
+      currentPreviewImage.classList.toggle('floating-landscape-crop', image.originalSrc === IMAGES.passLandscape);
       nextPreviewImage.classList.remove('visible');
       floatingPhoto.querySelector('.floating-caption').textContent = image.caption || `${floatingPhotoChapter.location} · photograph`;
       scheduleFloatingPhotoAdvance();
@@ -2200,7 +2209,12 @@ function positionFloatingPhotoNow() {
   floatingPhoto.style.top = `${chosen.top}px`;
 }
 floatingPhoto.addEventListener('click', (event) => {
-  if (floatingPhotoChapter && floatingPhotoImages.length) openImageViewer(floatingPhotoImages, floatingPhotoIndex);
+  if (floatingPhotoChapter && floatingPhotoImages.length) {
+    openImageViewer(
+      floatingPhotoImages.map((image) => ({ ...image, src: image.gallerySrc || image.src })),
+      floatingPhotoIndex
+    );
+  }
 });
 floatingPhoto.addEventListener('pointerenter', pauseFloatingPhoto);
 floatingPhoto.addEventListener('pointerdown', pauseFloatingPhoto);
@@ -2291,7 +2305,7 @@ function scheduleLocationReveal(chapter) {
 
 function renderConclusion() {
   const content = HIMACHAL_CONCLUSION;
-  document.querySelector('#conclusion-portrait').src = content.portrait.src;
+  document.querySelector('#conclusion-portrait').src = imageDerivative(content.portrait.src, 'display');
   document.querySelector('#conclusion-portrait').alt = content.portrait.alt;
   document.querySelector('#conclusion-caption').textContent = content.portrait.credit;
   document.querySelector('#conclusion-title').textContent = content.title;
@@ -2318,13 +2332,9 @@ function closeConclusion() {
   enableMapInteraction();
 }
 
-document.querySelector('#conclusion-return').addEventListener('click', () => {
-  closeConclusion();
-  updateStoryPanel();
-});
 document.querySelector('#conclusion-restart').addEventListener('click', () => {
   closeConclusion();
-  if (currentStoryIndex !== 0) goToChapter(0);
+  returnToAtlas({ instant: true });
 });
 
 // ============================================================
@@ -2705,6 +2715,7 @@ function updateStoryPanel() {
 
       mediaElement.innerHTML =
         '';
+      const chapterImages = HIMACHAL_LOCATIONS[chapter.id]?.images || [];
 
 
       if (
@@ -2717,8 +2728,7 @@ function updateStoryPanel() {
           );
 
 
-        image.src =
-          chapter.image;
+        image.src = chapterImages[0]?.src || imageDerivative(chapter.image, 'display');
 
 
         image.alt =
@@ -2746,8 +2756,7 @@ function updateStoryPanel() {
           );
 
 
-        image.src =
-          chapter.secondImage;
+        image.src = chapterImages[1]?.src || imageDerivative(chapter.secondImage, 'display');
 
 
         image.alt =
@@ -5412,7 +5421,7 @@ async function enterStateCaseStudy(caseStudy) {
 // RETURN TO ATLAS
 // ============================================================
 
-async function returnToAtlas() {
+async function returnToAtlas({ instant = false } = {}) {
 
   if (
     cameraAnimating
@@ -5428,6 +5437,10 @@ async function returnToAtlas() {
 
   closeGuide();
   hideContinuationPrompt();
+  exhibitionMode = 'guided';
+  scrollLocked = false;
+  pendingCaseStudy = null;
+  document.body.classList.remove('exploration-mode', 'landscape-introduction', 'landscape-to-bharmour');
 
   stopNarration();
 
@@ -5445,18 +5458,29 @@ async function returnToAtlas() {
   );
 
 
-  updateMapVisibility();
+  if (instant) {
+    atlasMode = true;
+    document.body.classList.add('landing-active');
+    if (map.loaded()) map.jumpTo(ATLAS_CAMERA);
+    updateMapVisibility();
+  } else {
+    updateMapVisibility();
+  }
 
 
   try {
 
-    await simpleCameraMove(
+    if (instant) {
+      if (map.loaded()) map.jumpTo(ATLAS_CAMERA);
+    } else {
+      await simpleCameraMove(
 
-      ATLAS_CAMERA,
+        ATLAS_CAMERA,
 
-      3000
+        3000
 
-    );
+      );
+    }
 
 
     atlasMode =
@@ -5477,6 +5501,8 @@ async function returnToAtlas() {
       'hidden',
       'leaving'
     );
+    atlasHome.classList.remove('landscape-fading');
+    document.querySelector('#overview-begin')?.classList.remove('begin-journey-started');
 
 
     document
@@ -5500,6 +5526,10 @@ async function returnToAtlas() {
 
     currentStoryIndex =
       0;
+    gadderanMapFadeStarted = false;
+    gadderanBoundaryRevealStarted = false;
+    gadderanBoundaryRevealComplete = false;
+    summerOverviewRouteActive = false;
 
     STORY = HIMACHAL_STORY;
     activeDialogues = HIMACHAL_DIALOGUES;

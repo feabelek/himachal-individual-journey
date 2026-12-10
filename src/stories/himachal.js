@@ -6,8 +6,8 @@ export const IMAGES = {
   sanctuary: '/data/states/himachal/images/3. Through the Sanctuary.png',
   sanctuaryPredator: '/data/states/himachal/images/3.B_Leopard scene.png',
   temple: '/data/states/himachal/images/4. A Sheep for the Mountain.png',
-  passSheep: '/data/states/himachal/images/Sheep_Atrijit_Das.jpg',
-  passLandscape: '/data/states/himachal/images/Kugti_Pass_Christina_Noble.jpg',
+  passSheep: '/data/states/himachal/images/Kugti_Pass_2_Atrijit_Das.jpg',
+  passLandscape: '/data/states/himachal/images/Kugti_Pass_1_Christina_Noble.jpeg',
   tandi: '/data/states/himachal/images/6. Where the Rivers Meet.png',
   darchaA: '/data/states/himachal/images/7A_Adith Gopala Krishna.JPG',
   darchaB: '/data/states/himachal/images/7B_Adith Gopala Krishna.JPG',
@@ -24,6 +24,13 @@ export const IMAGES = {
   ispur: '/data/states/himachal/images/16. The Far End of the Descent.png',
   ending: '/data/states/himachal/images/Ending.png'
 };
+
+export function imageDerivative(src, kind = 'display') {
+  if (!src?.startsWith('/data/states/himachal/images/')) return src;
+  const filename = src.split('/').pop();
+  const stem = filename.replace(/\.[^.]+$/, '');
+  return `/data/states/himachal/images/optimized/${kind}/${stem}.webp`;
+}
 
 export const NARRATION_AUDIO = {
   circle: {
@@ -166,7 +173,7 @@ export const STORY = [
   chapter('kugti-pass', 'Kugti Pass', 'The Real Reckoning',
     'The Kugti Pass! Between the Ravi and Chenab rivers, we will cross the 16,000 feet pass before the snow softens and our animals sink. No stopping here! And coming down in one push, with the glaciers and valley opening below, is such a moment of relief.',
     { center: [76.831513, 32.532916], zoom: 13.613, pitch: 68, bearing: -101.59, routeStop: [76.83334, 32.52980], showKugtiContext: true },
-    { image: IMAGES.passSheep, secondImage: IMAGES.passLandscape, imageCaptions: ['The Kugti Pass! Between the Ravi and Chenab rivers, we will cross the 16,000 feet pass before the snow softens and our animals sink. No stopping here! And coming down in one push, with the glaciers and valley opening below, is such a moment of relief.', 'The Kugti Pass! Between the Ravi and Chenab rivers, we will cross the 16,000 feet pass before the snow softens and our animals sink. No stopping here! And coming down in one push, with the glaciers and valley opening below, is such a moment of relief.'], imageCredits: ['Picture Credits: Atrijit Das', 'Picture Credits: Christina Noble'] }),
+    { image: IMAGES.passLandscape, secondImage: IMAGES.passSheep, imageCaptions: ['The Kugti Pass! Between the Ravi and Chenab rivers, we will cross the 16,000 feet pass before the snow softens and our animals sink. No stopping here! And coming down in one push, with the glaciers and valley opening below, is such a moment of relief.', 'The Kugti Pass! Between the Ravi and Chenab rivers, we will cross the 16,000 feet pass before the snow softens and our animals sink. No stopping here! And coming down in one push, with the glaciers and valley opening below, is such a moment of relief.'], imageCredits: ['Picture Credits: Christina Noble', 'Picture Credits: Atrijit Das'] }),
   chapter('tandi', 'Tandi', 'Where the Rivers Meet',
     'Tandi, our old junction where the paths to Lehand Kaza meet. Here we shall stop, let the flock settle and feed before the last climb.',
     { center: [76.983644, 32.557597], zoom: 13.2, pitch: 50, bearing: 74.76, routeProgress: .72, routeStop: [76.98164016179844, 32.55070214186458], showKugtiContext: true },
@@ -217,7 +224,7 @@ export const STORY = [
 
 export const HIMACHAL_LOCATIONS = Object.freeze(Object.fromEntries(STORY.map((item) => [item.id, {
   id: item.id, name: item.location, title: item.title, subtitle: item.eyebrow || '', narrative: item.text, additionalInformation: item.detail || '',
-  images: [item.image, item.secondImage].filter(Boolean).map((src, index) => ({ src, caption: item.imageCaptions?.[index] || '', credit: item.imageCredits?.[index] || '' })),
+  images: [item.image, item.secondImage].filter(Boolean).map((src, index) => ({ originalSrc: src, src: imageDerivative(src, 'display'), gallerySrc: imageDerivative(src, 'gallery'), caption: item.imageCaptions?.[index] || '', credit: item.imageCredits?.[index] || '' })),
   audio: { src: null },
   placement: item.image || item.secondImage ? 'geographic' : 'screen', pointId: item.id
 }])));
