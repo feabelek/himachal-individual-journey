@@ -5864,13 +5864,6 @@ if (Number.isFinite(targetProgress)) {
 
       );
 
-      // At Dehra Gopipur the flock reaches the bridge before the narrative
-      // advances. Keep the existing route animation running while the camera
-      // arrives, then hold the scene long enough to see the crossing.
-      if (destination.id === 'dehra-gopipur') {
-        await new Promise((resolve) => setTimeout(resolve, 2200));
-      }
-
     }
 
 
