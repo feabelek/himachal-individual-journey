@@ -1828,6 +1828,13 @@ body.image-viewer-open {
 .legend-winter-destination { color: #55aadd; }
 .legend-route-summer::before { background: #f18700; }
 .legend-route-winter::before { background: #55aadd; }
+.legend-gadderan {
+  width: 22px !important;
+  height: 14px !important;
+  border: 2px solid #e0b45d;
+  border-radius: 50%;
+  background: transparent;
+}
 
 
 /* ============================================================
@@ -3150,28 +3157,6 @@ body.scene-transition .map-toolbox { opacity: 1 !important; visibility: visible 
 #mini-map, #mini-map * { pointer-events: none !important; }
 #elevation-profile { pointer-events: none; }
 
-/* Hadsar arrival marker test: a short, restrained bounce and glow. */
-@keyframes flockArrivalBounce {
-  0%, 100% { transform: translateY(-8px) scale(1); filter: drop-shadow(0 0 0 rgba(255,219,112,0)); }
-  22% { transform: translateY(-18px) scale(1.08); filter: drop-shadow(0 0 12px rgba(255,219,112,.95)); }
-  45% { transform: translateY(-5px) scale(1.02); filter: drop-shadow(0 0 7px rgba(255,219,112,.7)); }
-  68% { transform: translateY(-12px) scale(1.05); filter: drop-shadow(0 0 10px rgba(255,219,112,.8)); }
-}
-.flock-marker.flock-arrival { animation: flockArrivalBounce 1.8s cubic-bezier(.2,.7,.2,1) both; z-index: 3; }
-@media (prefers-reduced-motion: reduce) { .flock-marker.flock-arrival { animation: none; filter: drop-shadow(0 0 8px rgba(255,219,112,.85)); } }
-
-/* Animate the sheep inside the MapLibre marker, never the marker root. The
-   root transform belongs to MapLibre's geographic positioning. */
-.flock-marker.flock-arrival { animation: none !important; }
-@keyframes flockArrivalSheep {
-  0%, 100% { margin-top: 0; filter: drop-shadow(0 0 0 rgba(255,219,112,0)); }
-  22% { margin-top: -8px; filter: drop-shadow(0 0 10px rgba(255,219,112,.95)); }
-  45% { margin-top: 3px; filter: drop-shadow(0 0 6px rgba(255,219,112,.7)); }
-  68% { margin-top: -5px; filter: drop-shadow(0 0 9px rgba(255,219,112,.8)); }
-}
-.flock-marker.flock-arrival .flock-sheep { animation: flockArrivalSheep 1.8s cubic-bezier(.2,.7,.2,1) both; }
-@media (prefers-reduced-motion: reduce) { .flock-marker.flock-arrival .flock-sheep { animation: none; filter: drop-shadow(0 0 7px rgba(255,219,112,.85)); } }
-
 /* Smooth chapter backdrop transitions shared by all sections. */
 .journey-identity { background: transparent !important; }
 .journey-identity::before { opacity: 1; transition: opacity 700ms cubic-bezier(.2,.7,.2,1); }
@@ -3231,6 +3216,7 @@ body.scene-arrival .narrative-panel { opacity: 1 !important; transform: none !im
    overview. The map remains mounted for the transition but is not exposed
    until Begin Journey is selected. */
 body.landing-active #india-map { visibility: hidden; }
+body.initial-journey-flyin #india-map { visibility: hidden; }
 body.landing-active #atlas-home { z-index: 80; pointer-events: auto; }
 body.landing-active::after,
 body:has(#atlas-home.landscape-fading)::after { display: none; }
@@ -3243,14 +3229,172 @@ body:has(#atlas-home.landscape-fading)::after { display: none; }
 .atlas-kicker { margin-bottom: 14px; color: #e4bb72; }
 .atlas-intro h1 { max-width: none; margin: 0; font-family: inherit; font-size: clamp(44px, 5vw, 78px); line-height: .98; text-align: center; }
 .atlas-intro p { width: 100%; margin: 0; text-align: center; font-size: clamp(14px, 1.35vw, 19px); font-style: italic; color: rgba(246,242,233,.86); }
-#overview-begin { margin: 0; padding: 0 0 8px; color: #f0ca81; font-size: 11px; letter-spacing: .2em; }
+#overview-begin {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  text-align: center;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 16px;
+  overflow: hidden;
+  border: 1px solid rgba(255,230,157,.85);
+  border-radius: 999px;
+  background: linear-gradient(110deg, rgba(66,43,17,.78), rgba(196,139,47,.34), rgba(66,43,17,.78));
+  background-size: 220% 100%;
+  color: #fff0bd;
+  font-size: 11px;
+  letter-spacing: .2em;
+  text-shadow: 0 1px 8px rgba(0,0,0,.55);
+  box-shadow: 0 0 0 rgba(240,202,129,0), 0 7px 18px rgba(0,0,0,.22);
+  animation: beginJourneyBreath 4.2s ease-in-out infinite, beginJourneySweep 6s ease-in-out infinite;
+  transition: transform 220ms ease, border-color 220ms ease, background-color 220ms ease, box-shadow 220ms ease;
+}
+#overview-begin::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(105deg, transparent 20%, rgba(255,248,213,.2) 48%, transparent 70%);
+  transform: translateX(-120%);
+  animation: beginJourneyLightSweep 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+#overview-begin > * { position: relative; z-index: 1; }
+#overview-begin span { display: inline-block; animation: beginJourneyArrow 2.8s ease-in-out infinite; }
+#overview-begin:hover,
+#overview-begin:focus-visible {
+  border-color: rgba(255,230,157,.9);
+  background-color: rgba(240,202,129,.2);
+  box-shadow: 0 0 18px rgba(240,202,129,.22), 0 9px 22px rgba(0,0,0,.18);
+  outline: none;
+  transform: translateY(-2px);
+}
+#overview-begin:active { transform: translateY(1px) scale(.98); box-shadow: 0 0 8px rgba(240,202,129,.18); }
+#overview-begin.begin-journey-started,
+#overview-begin.begin-journey-started span,
+#overview-begin.begin-journey-started::after { animation: none; }
+#overview-begin.begin-journey-started { box-shadow: none; }
+@keyframes beginJourneyBreath {
+  0%, 100% { box-shadow: 0 0 0 rgba(240,202,129,0), 0 7px 18px rgba(0,0,0,.12); }
+  50% { box-shadow: 0 0 15px rgba(240,202,129,.2), 0 8px 20px rgba(0,0,0,.16); }
+}
+@keyframes beginJourneySweep {
+  0%, 65%, 100% { background-position: 0% 50%; }
+  80% { background-position: 100% 50%; }
+}
+@keyframes beginJourneyLightSweep {
+  0%, 55%, 100% { transform: translateX(-120%); }
+  78% { transform: translateX(120%); }
+}
+@keyframes beginJourneyArrow {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+/* A quieter story-link treatment for the landing screen. */
+#overview-begin {
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(240,202,129,.8);
+  border-radius: 0;
+  background: transparent;
+  color: #ffe8a6;
+  text-shadow: 0 2px 10px rgba(0,0,0,.7);
+  box-shadow: none;
+  animation: beginJourneyTextPulse 4.6s ease-in-out infinite;
+}
+#overview-begin::after { display: none; }
+#overview-begin:hover,
+#overview-begin:focus-visible {
+  border-bottom-color: #fff3c9;
+  background: rgba(240,202,129,.08);
+  box-shadow: 0 5px 16px rgba(0,0,0,.12);
+  transform: translateY(-2px);
+}
+#overview-begin:active { background: rgba(240,202,129,.14); box-shadow: none; }
+#overview-begin.begin-journey-started { animation: none; }
+@keyframes beginJourneyTextPulse {
+  0%, 100% { color: #ffe8a6; text-shadow: 0 2px 10px rgba(0,0,0,.7); }
+  50% { color: #fff4ca; text-shadow: 0 2px 15px rgba(240,202,129,.32); }
+}
+/* Primland-inspired restrained button treatment with a tactile letter lift. */
+#overview-begin {
+  display: inline-flex;
+  justify-content: center;
+  gap: .12em;
+  padding: 12px 20px;
+  border: 1px solid #2d4633;
+  border-radius: 2px;
+  background: #f1ecd9;
+  color: #263d2d;
+  text-shadow: none;
+  letter-spacing: 0;
+  box-shadow: 0 5px 14px rgba(0,0,0,.16);
+  animation: none;
+  transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease, transform 180ms ease;
+  align-self: center;
+}
+#overview-begin .begin-journey-space {
+  display: inline-block;
+  width: .3em;
+  margin-left: 0;
+  animation: none !important;
+}
+#overview-begin .begin-journey-letter { margin-left: 0; }
+#audio-toggle[hidden] { display: none !important; }
+#overview-begin::after { display: none; }
+#overview-begin .begin-journey-letter {
+  display: inline-block;
+  transform-origin: center bottom;
+  animation: none;
+}
+#overview-begin:hover,
+#overview-begin:focus-visible {
+  background: #fff9e8;
+  color: #1d3828;
+  box-shadow: 0 8px 18px rgba(18,34,23,.24);
+  outline: none;
+  transform: translateY(-1px);
+}
+#overview-begin:active {
+  background: #e6dfc8;
+  box-shadow: 0 2px 7px rgba(18,34,23,.2);
+  transform: translateY(1px);
+}
+#overview-begin:hover .begin-journey-letter,
+#overview-begin:active .begin-journey-letter { animation: beginJourneyLetterLift 620ms cubic-bezier(.2,.7,.2,1) both; }
+#overview-begin .begin-journey-letter:nth-of-type(1) { animation-delay: 0ms; }
+#overview-begin .begin-journey-letter:nth-of-type(2) { animation-delay: 35ms; }
+#overview-begin .begin-journey-letter:nth-of-type(3) { animation-delay: 70ms; }
+#overview-begin .begin-journey-letter:nth-of-type(4) { animation-delay: 105ms; }
+#overview-begin .begin-journey-letter:nth-of-type(5) { animation-delay: 140ms; }
+#overview-begin .begin-journey-letter:nth-of-type(7) { animation-delay: 175ms; }
+#overview-begin .begin-journey-letter:nth-of-type(8) { animation-delay: 210ms; }
+#overview-begin .begin-journey-letter:nth-of-type(9) { animation-delay: 245ms; }
+#overview-begin .begin-journey-letter:nth-of-type(10) { animation-delay: 280ms; }
+#overview-begin .begin-journey-letter:nth-of-type(11) { animation-delay: 315ms; }
+#overview-begin .begin-journey-letter:nth-of-type(12) { animation-delay: 350ms; }
+#overview-begin .begin-journey-letter:nth-of-type(13) { animation-delay: 385ms; }
+#overview-begin.begin-journey-started,
+#overview-begin.begin-journey-started .begin-journey-letter { animation: none !important; }
+@keyframes beginJourneyLetterLift {
+  0%, 100% { transform: translateY(0) rotateX(0); }
+  42% { transform: translateY(-5px) rotateX(-16deg); }
+  72% { transform: translateY(1px) rotateX(4deg); }
+}
 .opening-credit { margin: 0; color: rgba(246,242,233,.58); font-size: 9px; letter-spacing: .06em; }
+.journey-credits { margin-top: 28px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.16); color: rgba(246,242,233,.78); }
+.journey-credits h3 { margin: 0 0 14px; color: #e4bb72; font: 600 10px/1 'Nunito Sans', Inter, sans-serif; letter-spacing: .18em; text-transform: uppercase; }
+.journey-credits dl { display: grid; grid-template-columns: minmax(110px, .7fr) 1.3fr; gap: 7px 18px; margin: 0; font-size: 11px; line-height: 1.4; }
+.journey-credits dt { color: rgba(246,242,233,.58); }
+.journey-credits dd { margin: 0; color: rgba(246,242,233,.86); }
 body.landscape-introduction .journey-rail { display: none; }
 body.circle-chapter-active .journey-rail { display: none !important; }
 body.landscape-introduction .journey-identity { opacity: 1 !important; pointer-events: auto; }
 body.landscape-introduction #journey-identity-subtitle { display: none; }
 body.landscape-to-bharmour .journey-rail { display: none !important; }
-#atlas-home.landscape-fading { opacity: 0; pointer-events: none; transition: opacity 2100ms cubic-bezier(.2,.7,.2,1); }
+#atlas-home.landscape-fading { opacity: 0; pointer-events: none; transition: opacity 3600ms cubic-bezier(.2,.7,.2,1); }
 @media (max-width: 900px) {
   .atlas-intro { right: 3%; width: min(44vw, 560px); }
 }
@@ -3258,6 +3402,47 @@ body.landscape-to-bharmour .journey-rail { display: none !important; }
   .atlas-intro { right: 3%; top: 8%; width: 86vw; max-width: 560px; }
   .atlas-intro h1 { font-size: 42px; }
   .atlas-intro p { font-size: 13px; }
+}
+
+/* Compact, non-blocking map tutorial. Only the panel captures pointer input;
+   visitors can still see and explore the map around it. */
+#journey-help {
+  min-width: 48px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid rgba(228,187,114,.55);
+  border-radius: 8px;
+  background: rgba(13,17,13,.82);
+  color: #f0ca81;
+  cursor: pointer;
+  font: 600 9px/1 'Nunito Sans', Inter, sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+#journey-help:hover, #journey-help:focus-visible { background: rgba(228,187,114,.16); outline: none; }
+#journey-guide { position: fixed; inset: 0; z-index: 70; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 240ms ease, visibility 240ms ease; }
+#journey-guide.visible { opacity: 1; visibility: visible; }
+.journey-guide-panel { position: absolute; right: clamp(18px, 4vw, 64px); bottom: clamp(70px, 9vh, 110px); width: min(360px, calc(100vw - 36px)); padding: 20px; border: 1px solid rgba(231,239,203,.28); border-radius: 14px; background: rgba(12,17,13,.84); box-shadow: 0 16px 42px rgba(0,0,0,.32); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: #f4f0e6; pointer-events: auto; }
+.journey-guide-heading { display: flex; justify-content: space-between; align-items: center; color: #e4bb72; font-size: 9px; letter-spacing: .16em; text-transform: uppercase; }
+.journey-guide-heading button { border: 0; background: transparent; color: rgba(246,242,233,.7); cursor: pointer; font-size: 20px; line-height: 1; }
+#journey-guide-title { margin: 14px 0 12px; font: 600 22px/1.1 'Nunito Sans', Inter, sans-serif; color: #f7f2e8; }
+.journey-guide-item { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.12); }
+.journey-guide-item > span { flex: 0 0 28px; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 0; color: #f0ca81; font-size: 16px; }
+.journey-guide-item > .guide-audio-button { width: auto; height: auto; min-width: 48px; padding: 6px 8px; border: 1px solid rgba(224,180,93,.7); border-radius: 6px; background: transparent; color: #f2d18d; font: 9px/1 'Nunito Sans', Inter, sans-serif; }
+.journey-guide-item p { margin: 0; color: rgba(246,242,233,.76); font-size: 11px; line-height: 1.4; }
+.journey-guide-item strong { color: #f7f2e8; font-weight: 600; }
+#journey-continuation-prompt { position: fixed; left: 50%; bottom: clamp(42px, 7vh, 82px); z-index: 69; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translate(-50%, 10px); opacity: 0; visibility: hidden; color: #f7f2e8; text-align: center; text-shadow: 0 2px 12px rgba(0,0,0,.9); transition: opacity 420ms ease, transform 420ms ease, visibility 420ms ease; pointer-events: none; }
+#journey-continuation-prompt.visible { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+#journey-continuation-prompt strong { font: 600 10px/1 'Nunito Sans', Inter, sans-serif; letter-spacing: .2em; }
+#journey-continuation-prompt span { color: rgba(246,242,233,.7); font-size: 11px; }
+#journey-continuation-prompt i { color: #f0ca81; font: normal 22px/1 'Nunito Sans', Inter, sans-serif; animation: continuationArrow 1.8s ease-in-out infinite; }
+@keyframes continuationArrow { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
+@media (max-width: 650px) { .journey-guide-panel { left: 12px; right: 12px; bottom: 62px; width: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  #overview-begin, #overview-begin span, #journey-guide, #journey-continuation-prompt,
+  #journey-continuation-prompt i,
+  #floating-photo .floating-preview-image-current,
+  #floating-photo .floating-preview-image-next { animation: none !important; transition: none !important; }
 }
 
 /* Supplied sheep artwork replaces the former CSS silhouettes while retaining
@@ -3323,6 +3508,29 @@ body.landscape-to-bharmour .journey-rail { display: none !important; }
 #scale-bar-svg { order: 3; display: block; width: 230px; height: 42px; object-fit: contain; flex: 0 0 230px; }
 @media (max-width: 650px) {
   #scale-bar-svg { width: 175px; height: 34px; flex-basis: 175px; }
+}
+
+/* Keep the live scale bar in the same footer slot as the former SVG. */
+.map-toolbox > #custom-scale-bar {
+  order: 3 !important;
+  position: static !important;
+  transform: none !important;
+  display: block !important;
+  width: 230px !important;
+  min-width: 230px !important;
+  max-width: 230px !important;
+  height: 42px !important;
+  flex: 0 0 230px !important;
+  margin: 0 !important;
+}
+@media (max-width: 650px) {
+  .map-toolbox > #custom-scale-bar {
+    width: 175px !important;
+    min-width: 175px !important;
+    max-width: 175px !important;
+    height: 34px !important;
+    flex-basis: 175px !important;
+  }
 }
 
 /* Unified rounded control language. */
@@ -3415,6 +3623,95 @@ body.landscape-to-bharmour .journey-rail { display: none !important; }
 
 #image-viewer-caption { max-width: min(860px, 82vw); margin: 14px auto 0; color: rgba(246,242,233,.86); font: 14px/1.55 'Nunito Sans', Inter, Helvetica, Arial, sans-serif; letter-spacing: .02em; text-align: center; }
 
+/* Final placement for the live scale bar: keep it in the footer flex slot
+   immediately after the north control, never viewport-centered. */
+.map-toolbox > #custom-scale-bar {
+  position: relative !important;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  align-self: center !important;
+  order: 3 !important;
+  flex: 0 0 230px !important;
+  width: 230px !important;
+  min-width: 230px !important;
+  max-width: 230px !important;
+  height: 42px !important;
+  margin: 0 !important;
+}
+.map-toolbox > #custom-scale-bar > #custom-scale-distance {
+  position: absolute !important;
+  left: 7px !important;
+  right: auto !important;
+  top: 2px !important;
+}
+.map-toolbox > #custom-scale-bar > .custom-scale-line {
+  position: absolute !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: 4px !important;
+  transform: translateX(-50%) !important;
+}
+/* Override the legacy absolute SVG layout: the live bar is an ordinary
+   horizontal flex item in the footer. */
+.map-toolbox > #custom-scale-bar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  position: relative !important;
+  overflow: visible !important;
+}
+.map-toolbox > #custom-scale-bar > #custom-scale-distance,
+.map-toolbox > #custom-scale-bar > .custom-scale-line {
+  position: static !important;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+}
+.map-toolbox > #custom-scale-bar > #custom-scale-distance { flex: 0 0 auto; }
+.map-toolbox > #custom-scale-bar > .custom-scale-line {
+  display: block !important;
+  flex: 0 0 auto !important;
+  min-width: 72px !important;
+  max-width: 160px !important;
+  margin-left: 8px !important;
+  margin-right: 0 !important;
+  height: 2px !important;
+  border: 0 !important;
+  border-top: 2px solid #fff !important;
+  background: transparent !important;
+  transition: none !important;
+}
+.map-toolbox > #custom-scale-bar > .custom-scale-line::before,
+.map-toolbox > #custom-scale-bar > .custom-scale-line::after { display: none !important; }
+.map-toolbox > #custom-scale-bar > #custom-scale-distance { display: block !important; color: #fff !important; white-space: nowrap; }
+.map-toolbox > #custom-scale-bar .maplibregl-ctrl-scale {
+  display: block !important;
+  width: auto !important;
+  max-width: 160px;
+  margin: 0 !important;
+  padding: 3px 5px 2px;
+  border: 1px solid rgba(255,255,255,.72);
+  background: transparent;
+  color: #fff;
+  font: 9px/1 'Nunito Sans', Inter, sans-serif;
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  .map-toolbox > #custom-scale-bar {
+    flex-basis: 175px !important;
+    width: 175px !important;
+    min-width: 175px !important;
+    max-width: 175px !important;
+    height: 34px !important;
+  }
+  .map-toolbox > #custom-scale-bar > .custom-scale-line { flex-basis: 110px !important; width: 110px !important; }
+}
+
 /* Larger exhibition-scale geographic photograph. */
 #floating-photo { width: 300px !important; }
 #floating-photo img { width: 100%; height: 190px !important; object-fit: cover; }
@@ -3449,6 +3746,36 @@ body.landscape-to-bharmour .journey-rail { display: none !important; }
 #floating-photo { width: 480px !important; }
 #floating-photo img { height: auto !important; aspect-ratio: 3 / 2; object-fit: contain; }
 #floating-photo .floating-caption { padding-bottom: 12px !important; }
+#floating-photo,
+#floating-photo .floating-images {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+#floating-photo .floating-images { padding: 0; }
+#floating-photo .floating-caption {
+  background: rgba(10,15,10,.78);
+  margin-top: 14px;
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+}
+#floating-photo,
+#floating-photo .floating-images,
+#floating-photo img {
+  border-radius: 0 !important;
+}
+#floating-photo img {
+  height: auto !important;
+  aspect-ratio: auto !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+#floating-photo img.floating-landscape-crop {
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  object-position: center;
+}
 #floating-photo.has-multiple .floating-caption { padding-bottom: 58px !important; }
 #floating-photo .floating-preview-arrow { bottom: 12px; width: 28px; height: 28px; font-size: 20px; }
 
@@ -3489,6 +3816,9 @@ body.conclusion-active #conclusion-portrait { transform: translateY(0) scale(1.0
 
 /* Keep preview navigation on the image, rather than below the image card. */
 #floating-photo .floating-images { position: relative; }
+#floating-photo .floating-preview-image-current { position: relative; z-index: 1; opacity: 1; transition: opacity 560ms ease; }
+#floating-photo .floating-preview-image-next { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100% !important; opacity: 0; pointer-events: none; transition: opacity 560ms ease; }
+#floating-photo .floating-preview-image-next.visible { opacity: 1; }
 #floating-photo .floating-preview-arrow { bottom: 20px !important; width: 22px; height: 22px; font-size: 15px; }
 #floating-photo .floating-preview-previous { left: 20px; }
 #floating-photo .floating-preview-next { right: 20px; }

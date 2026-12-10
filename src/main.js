@@ -304,10 +304,15 @@ let selectedOverviewState = null;
 let currentStoryIndex = 0;
 
 let cameraAnimating = false;
+let pendingCaseStudy = null;
 
 let storyReady = false;
 
 let scrollLocked = false;
+let touchNavigationStart = null;
+let touchNavigationCamera = null;
+let touchNavigationAxis = null;
+let touchNavigationHandled = false;
 
 let templeMarker = null;
 
@@ -327,9 +332,12 @@ let journeyProgress = 0;
 let suppressMiniMapFullHighlight = false;
 let showBothMiniRoutes = false;
 let fullRouteOverviewActive = false;
+let summerOverviewRouteActive = false;
 let autumnRouteWinterOnly = false;
 let gadderanMapFadeStarted = false;
 let gadderanBoundaryRevealStarted = false;
+let gadderanBoundaryRevealComplete = false;
+let gadderanBoundaryFrame = null;
 let conclusionActive = false;
 let bharmourIntroShown = false;
 let landscapeIntroductionActive = false;
@@ -541,9 +549,75 @@ const map = new maplibregl.Map({
     false,
 
   maxTileCacheSize:
-    512
+    1024
 
 });
+
+const chapterTilePrefetches = new Set();
+const wideTilePrefetchChapters = new Set([
+  'kugti-pass', 'tandi', 'darcha',
+  'dehra-gopipur', 'ambota', 'shivbari', 'ispur'
+]);
+const viewportTilePrefetchChapters = new Set(['kugti-pass', 'ambota', 'dehra-gopipur-ambota-path']);
+const pathTilePrefetchChapters = new Set(['dehra-gopipur-ambota-path']);
+const prefetchTileTemplates = [
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
+];
+function prefetchChapterTiles(chapter) {
+  if (!chapter?.center || !Number.isFinite(chapter.zoom)) return;
+  // Camera stops often use fractional zooms. Warm the first higher-resolution
+  // tile level MapLibre will request instead of only warming the lower floor.
+  const highZoom = Math.max(0, Math.min(14, Math.ceil(chapter.zoom)));
+  const zoomLevels = [...new Set([Math.max(0, highZoom - 1), highZoom])];
+  const radius = pathTilePrefetchChapters.has(chapter.id)
+    ? 2
+    : viewportTilePrefetchChapters.has(chapter.id)
+    ? 3
+    : wideTilePrefetchChapters.has(chapter.id)
+      ? 2
+      : 1;
+  zoomLevels.forEach((zoom) => {
+    const levelRadius = zoom === highZoom ? radius : Math.max(1, radius - 1);
+    const scale = 2 ** zoom;
+    const centerX = Math.floor(((chapter.center[0] + 180) / 360) * scale);
+    const latitude = chapter.center[1] * Math.PI / 180;
+    const centerY = Math.floor(
+      (1 - Math.log(Math.tan(latitude) + 1 / Math.cos(latitude)) / Math.PI) / 2 * scale
+    );
+    for (let offsetX = -levelRadius; offsetX <= levelRadius; offsetX += 1) {
+      for (let offsetY = -levelRadius; offsetY <= levelRadius; offsetY += 1) {
+        const tileX = ((centerX + offsetX) % scale + scale) % scale;
+        const tileY = Math.max(0, Math.min(scale - 1, centerY + offsetY));
+        prefetchTileTemplates.forEach((template) => {
+          const url = template
+            .replace('{z}', String(zoom))
+            .replace('{x}', String(tileX))
+            .replace('{y}', String(tileY));
+          if (chapterTilePrefetches.has(url)) return;
+          chapterTilePrefetches.add(url);
+          fetch(url, { cache: 'force-cache' }).then((response) => response.arrayBuffer()).catch(() => {});
+        });
+      }
+    }
+  });
+}
+
+function prefetchTransitionPathTiles(fromChapter, toChapter) {
+  if (fromChapter?.id !== 'dehra-gopipur' || toChapter?.id !== 'ambota') return;
+  const sampleCount = 4;
+  for (let index = 1; index <= sampleCount; index += 1) {
+    const progress = index / sampleCount;
+    prefetchChapterTiles({
+      id: 'dehra-gopipur-ambota-path',
+      center: [
+        fromChapter.center[0] + (toChapter.center[0] - fromChapter.center[0]) * progress,
+        fromChapter.center[1] + (toChapter.center[1] - fromChapter.center[1]) * progress
+      ],
+      zoom: fromChapter.zoom + (toChapter.zoom - fromChapter.zoom) * progress
+    });
+  }
+}
 
 
 // ============================================================
@@ -650,7 +724,7 @@ miniMap.on('load', async () => {
     const bounds = new maplibregl.LngLatBounds();
     summerCoordinates.forEach((coordinate) => bounds.extend(coordinate));
     winterCoordinates.forEach((coordinate) => bounds.extend(coordinate));
-    if (!bounds.isEmpty()) miniMap.fitBounds(bounds, { padding: 30, duration: 0 });
+    if (!bounds.isEmpty()) miniMap.fitBounds(bounds, { padding: 95, duration: 0 });
     miniMapReady = true;
     setMiniMapProgress(journeyProgress, exhibitionSeason);
     updateExhibitionRail();
@@ -693,8 +767,7 @@ atlasHome.innerHTML = `
   <div class="atlas-intro">
     <h1>The Circle of Gadderan</h1>
     <p>Walk with Mohan Lal through a year on the move.</p>
-    <button id="overview-begin" type="button">Begin Journey <span aria-hidden="true">→</span></button>
-    <div class="opening-credit">Illustration: Bharat Bhandari</div>
+    <button id="overview-begin" type="button" aria-label="Begin Journey"><span class="begin-journey-letter">B</span><span class="begin-journey-letter">E</span><span class="begin-journey-letter">G</span><span class="begin-journey-letter">I</span><span class="begin-journey-letter">N</span><span class="begin-journey-space" aria-hidden="true">&nbsp;</span><span class="begin-journey-letter">J</span><span class="begin-journey-letter">O</span><span class="begin-journey-letter">U</span><span class="begin-journey-letter">R</span><span class="begin-journey-letter">N</span><span class="begin-journey-letter">E</span><span class="begin-journey-letter">Y</span></button>
   </div>
 `;
 
@@ -704,11 +777,15 @@ document.body.appendChild(
 );
 document.body.classList.add('landing-active');
 document.querySelector('#overview-begin').addEventListener('click', () => {
+  const beginButton = document.querySelector('#overview-begin');
+  if (beginButton?.classList.contains('begin-journey-started')) return;
+  beginButton?.classList.add('begin-journey-started');
   const caseStudy = CASE_STUDIES.find((item) => item.active) || CASE_STUDIES[0];
   if (caseStudy) {
     unlockAmbientAudio();
     loadNarrationForChapter(HIMACHAL_STORY[0], { autoplay: true });
-    enterStateCaseStudy(caseStudy);
+    if (storyReady) enterStateCaseStudy(caseStudy);
+    else pendingCaseStudy = caseStudy;
   }
 });
 
@@ -1180,6 +1257,8 @@ function openImageViewer(
   index
 ) {
 
+  pauseFloatingPhoto();
+
   imageViewerImages =
     images;
 
@@ -1223,6 +1302,8 @@ function closeImageViewer() {
   document.body.classList.remove(
     'image-viewer-open'
   );
+
+  resumeFloatingPhoto();
 
 }
 
@@ -1394,7 +1475,7 @@ exhibitionUI.innerHTML = `
         <label for="narration-language">Language</label>
         <select id="narration-language" aria-label="Narration language">
           <option value="english">English</option>
-          <option value="hindi">हिन्दी</option>
+          <option value="hindi" selected>हिन्दी</option>
         </select>
       </div>
       <div class="narration-controls-row">
@@ -1422,7 +1503,17 @@ exhibitionUI.innerHTML = `
     <div class="conclusion-copy">
        <h2 id="conclusion-title"></h2>
        <div id="conclusion-narrative"></div>
-      <div class="conclusion-actions">
+       <section class="journey-credits" aria-label="Credits">
+         <h3>Credits</h3>
+         <dl>
+           <dt>Cartography Team</dt><dd>Yash Ketkar · Shravya Omar</dd>
+           <dt>Narrative</dt><dd>Gauri Subbaramu · Vasant Saberwal · Sushma Iyengar</dd>
+           <dt>Illustrations</dt><dd>Bharat Bhandari</dd>
+           <dt>English Narration</dt><dd>Vasant Saberwal</dd>
+           <dt>Hindi Narration</dt><dd>M Prasad Babu</dd>
+         </dl>
+       </section>
+       <div class="conclusion-actions">
         <button type="button" id="conclusion-return">Return to Ispur</button>
         <button type="button" id="conclusion-restart">Restart journey</button>
       </div>
@@ -1431,12 +1522,13 @@ exhibitionUI.innerHTML = `
 
   <nav class="map-toolbox" aria-label="Map controls and scale">
     <button type="button" id="legend-toggle" aria-expanded="false">Legend</button>
+    <button type="button" id="journey-help" aria-label="Open journey guide">Help</button>
     <div class="map-actions">
       <button type="button" id="map-zoom-in" aria-label="Zoom in">+</button>
       <button type="button" id="map-zoom-out" aria-label="Zoom out">−</button>
     </div>
     <button type="button" id="map-north" aria-label="Reset north"><img id="north-glyph" src="/data/images/Map Scale Control.svg" alt=""></button>
-    <img id="scale-bar-svg" src="/data/images/Scale Bar.svg" alt="Map scale bar" aria-label="Map scale bar">
+    <div id="custom-scale-bar" aria-label="Dynamic map scale"><span id="custom-scale-distance">—</span><span class="custom-scale-line" aria-hidden="true"></span></div>
     <div class="bottom-rail-spacer" aria-hidden="true"></div>
     <div class="map-attribution">
       <span id="map-attribution-label" hidden>Esri, Maxar, Earthstar Geographics | MapLibre</span>
@@ -1462,6 +1554,44 @@ exhibitionUI.innerHTML = `
 `;
 document.body.appendChild(exhibitionUI);
 
+const guidePanel = document.createElement('aside');
+guidePanel.id = 'journey-guide';
+guidePanel.setAttribute('aria-hidden', 'true');
+guidePanel.innerHTML = `
+  <div class="journey-guide-panel" role="dialog" aria-modal="false" aria-labelledby="journey-guide-title">
+    <div class="journey-guide-heading"><span>Guide</span><button type="button" id="journey-guide-close" aria-label="Close guide">×</button></div>
+    <h2 id="journey-guide-title">How to explore</h2>
+    <div class="journey-guide-item"><span aria-hidden="true">↕</span><p><strong>Scroll or swipe vertically</strong><br>Move between chapters.</p></div>
+    <div class="journey-guide-item"><span aria-hidden="true">↔</span><p><strong>Drag the map</strong><br>Explore the landscape.</p></div>
+    <div class="journey-guide-item"><span aria-hidden="true">▧</span><p><strong>Tap a photograph</strong><br>Open and explore the enlarged photographs.</p></div>
+    <div class="journey-guide-item"><span class="guide-audio-button" aria-hidden="true">Play</span><p><strong>Use the audio controls</strong><br>Play, pause and switch English or Hindi narration.</p></div>
+  </div>
+`;
+document.body.appendChild(guidePanel);
+function closeGuide() {
+  guidePanel.classList.remove('visible');
+  guidePanel.setAttribute('aria-hidden', 'true');
+}
+document.querySelector('#journey-help').addEventListener('click', () => {
+  guidePanel.classList.toggle('visible');
+  guidePanel.setAttribute('aria-hidden', String(!guidePanel.classList.contains('visible')));
+});
+guidePanel.querySelector('#journey-guide-close').addEventListener('click', closeGuide);
+const continuationPrompt = document.createElement('div');
+continuationPrompt.id = 'journey-continuation-prompt';
+continuationPrompt.setAttribute('aria-hidden', 'true');
+continuationPrompt.innerHTML = '<strong>SCROLL TO CONTINUE</strong><span>Continue Mohan Lal\'s journey</span><i aria-hidden="true">↓</i>';
+document.body.appendChild(continuationPrompt);
+function hideContinuationPrompt() {
+  continuationPrompt.classList.remove('visible');
+  continuationPrompt.setAttribute('aria-hidden', 'true');
+}
+function showContinuationPrompt(chapterId, audio) {
+  if (chapterId !== STORY[currentStoryIndex]?.id || audio !== narrationAudio || cameraAnimating || conclusionActive) return;
+  continuationPrompt.classList.add('visible');
+  continuationPrompt.setAttribute('aria-hidden', 'false');
+}
+
 elevationProfileRenderer = createElevationProfile(
   document.querySelector('#elevation-profile'),
   {
@@ -1477,6 +1607,7 @@ function updateExhibitionRail() {
   if (atlasMode) return;
   const chapter = STORY[currentStoryIndex];
   if (!chapter) return;
+  prefetchChapterTiles(STORY[currentStoryIndex + 1]);
   document.body.classList.toggle('circle-chapter-active', chapter.id === 'circle');
   const content = HIMACHAL_LOCATIONS[chapter.id] || {
     name: chapter.location || '',
@@ -1601,36 +1732,80 @@ function readableScaleDistance(distance) {
 
 function formatScaleDistance(distance) {
   return distance >= 1000
-    ? `${distance / 1000 >= 10 ? Math.round(distance / 1000) : (distance / 1000).toFixed(1)} km`
+    ? `${Math.round(distance / 1000)} km`
     : `${Math.round(distance)} m`;
 }
 
-function updateCustomScaleBar() {
+const standardScaleDistances = [1000, 10000, 50000, 100000];
+
+function renderCustomScaleBar() {
   const scale = document.querySelector('#custom-scale-bar');
   const line = scale?.querySelector('.custom-scale-line');
   const label = document.querySelector('#custom-scale-distance');
-  if (!scale || !line || !label || !map.loaded()) return;
-  const bounds = map.getContainer().getBoundingClientRect();
+  const canvas = map.getCanvas?.();
+  if (!scale || !line || !label || !canvas) return;
+  const bounds = canvas.getBoundingClientRect();
   const sampleWidth = 160;
   const sampleY = bounds.height * 0.68;
   const sampleX = Math.max(20, bounds.width / 2 - sampleWidth / 2);
   const first = map.unproject([sampleX, sampleY]);
   const second = map.unproject([sampleX + sampleWidth, sampleY]);
   const visibleDistance = haversineDistance(first, second);
-  const displayedDistance = readableScaleDistance(visibleDistance);
-  const lineWidth = Math.max(72, Math.min(sampleWidth, sampleWidth * displayedDistance / visibleDistance));
+  if (!Number.isFinite(visibleDistance) || visibleDistance <= 0) return;
+  const metresPerPixel = visibleDistance / sampleWidth;
+  const candidateWidths = standardScaleDistances.map((distance) => ({
+    distance,
+    width: distance / metresPerPixel
+  }));
+  const readableCandidates = candidateWidths.filter(({ width }) => width >= 72 && width <= sampleWidth);
+  const selected = STORY[currentStoryIndex]?.id === 'circle'
+    ? candidateWidths.find(({ distance }) => distance === 50000)
+    : readableCandidates.length
+      ? readableCandidates[readableCandidates.length - 1]
+      : candidateWidths.reduce((closest, candidate) => {
+          const score = candidate.width < 72
+            ? 72 - candidate.width
+            : candidate.width - sampleWidth;
+          const closestScore = closest.width < 72
+            ? 72 - closest.width
+            : closest.width - sampleWidth;
+          return score < closestScore ? candidate : closest;
+        });
+  const displayedDistance = selected.distance;
+  const lineWidth = Math.max(24, Math.min(sampleWidth, selected.width));
+  label.style.display = 'block';
+  label.style.visibility = 'visible';
+  label.style.opacity = '1';
+  label.style.position = 'static';
+  line.style.display = 'block';
+  line.style.visibility = 'visible';
+  line.style.opacity = '1';
+  line.style.height = '2px';
+  line.style.borderTop = '2px solid #fff';
+  line.style.background = 'transparent';
   line.style.setProperty('width', `${lineWidth}px`, 'important');
+  line.style.setProperty('flex', `0 0 ${lineWidth}px`, 'important');
   label.textContent = formatScaleDistance(displayedDistance);
   const north = document.querySelector('#north-glyph');
   if (north) north.style.transform = `rotate(${-map.getBearing()}deg)`;
 }
 
+let customScaleBarFrame = null;
+function updateCustomScaleBar() {
+  if (customScaleBarFrame) return;
+  customScaleBarFrame = requestAnimationFrame(() => {
+    customScaleBarFrame = null;
+    renderCustomScaleBar();
+  });
+}
 map.on('load', updateCustomScaleBar);
 map.on('move', updateCustomScaleBar);
 map.on('resize', updateCustomScaleBar);
 map.on('zoom', updateCustomScaleBar);
 map.on('pitch', updateCustomScaleBar);
 map.on('rotate', updateCustomScaleBar);
+map.on('idle', updateCustomScaleBar);
+requestAnimationFrame(updateCustomScaleBar);
 
 function syncAmbientAudioUI() {
   const button = document.querySelector('#audio-toggle');
@@ -1641,7 +1816,7 @@ function syncAmbientAudioUI() {
   button.setAttribute('aria-label', isPlaying ? 'Pause location ambience' : 'Play location ambience');
 }
 
-let narrationLanguage = 'english';
+let narrationLanguage = 'hindi';
 let narrationAudio = null;
 let narrationChapterId = null;
 let narrationFadeFrame = null;
@@ -1767,6 +1942,7 @@ function loadNarrationForChapter(chapter, { languageChanged = false, autoplay = 
       narrationAudio.addEventListener('timeupdate', updateNarrationTime);
       narrationAudio.addEventListener('ended', () => {
         narrationAudioInstances.delete(narrationAudio);
+        showContinuationPrompt(chapterId, narrationAudio);
         updateNarrationControls();
       });
       narrationAudio.addEventListener('error', () => {
@@ -1867,12 +2043,44 @@ function unlockAmbientAudio() {
 const floatingPhoto = document.createElement('button');
 floatingPhoto.id = 'floating-photo';
 floatingPhoto.type = 'button';
-floatingPhoto.innerHTML = '<span class="floating-images"><img class="floating-preview-image" alt=""><span class="floating-preview-arrow floating-preview-previous" role="button" tabindex="0" aria-label="Previous preview">‹</span><span class="floating-preview-arrow floating-preview-next" role="button" tabindex="0" aria-label="Next preview">›</span></span><span class="floating-caption"></span>';
+floatingPhoto.innerHTML = '<span class="floating-images"><img class="floating-preview-image floating-preview-image-current" alt=""><img class="floating-preview-image floating-preview-image-next" alt=""></span><span class="floating-caption"></span>';
 document.body.appendChild(floatingPhoto);
 let floatingPhotoChapter = null;
 let floatingPhotoImages = [];
 let floatingPhotoIndex = 0;
+let floatingPhotoTimer = null;
+let floatingPhotoPaused = false;
+let floatingPhotoTransitionToken = 0;
+function clearFloatingPhotoTimer() {
+  if (floatingPhotoTimer) clearTimeout(floatingPhotoTimer);
+  floatingPhotoTimer = null;
+}
+function scheduleFloatingPhotoAdvance() {
+  clearFloatingPhotoTimer();
+  if (
+    floatingPhotoPaused
+    || floatingPhotoImages.length < 2
+    || !floatingPhoto.classList.contains('visible')
+    || imageViewer.classList.contains('visible')
+  ) return;
+  floatingPhotoTimer = setTimeout(() => {
+    floatingPhotoTimer = null;
+    if (floatingPhotoPaused || imageViewer.classList.contains('visible')) return;
+    showFloatingPhotoImage((floatingPhotoIndex + 1) % floatingPhotoImages.length, { automatic: true });
+  }, 5000);
+}
+function pauseFloatingPhoto() {
+  floatingPhotoPaused = true;
+  clearFloatingPhotoTimer();
+}
+function resumeFloatingPhoto() {
+  floatingPhotoPaused = false;
+  scheduleFloatingPhotoAdvance();
+}
 function updateFloatingPhoto(chapter) {
+  clearFloatingPhotoTimer();
+  floatingPhotoPaused = false;
+  floatingPhotoTransitionToken += 1;
   floatingPhotoChapter = chapter;
   floatingPhotoImages = (HIMACHAL_LOCATIONS[chapter?.id]?.images || [])
     .map((image) => ({ ...image, alt: chapter.location || 'Story photograph' }));
@@ -1885,24 +2093,54 @@ function updateFloatingPhoto(chapter) {
   floatingPhoto.classList.toggle('has-multiple', floatingPhotoImages.length > 1);
   if (!source) return;
   const imageStrip = floatingPhoto.querySelector('.floating-images');
-  const previewImage = imageStrip.querySelector('.floating-preview-image');
+  const previewImage = imageStrip.querySelector('.floating-preview-image-current');
+  const nextPreviewImage = imageStrip.querySelector('.floating-preview-image-next');
   previewImage.src = floatingPhotoImages[0].src;
   previewImage.alt = floatingPhotoImages[0].alt;
-  floatingPhoto.querySelector('.floating-preview-previous').hidden = floatingPhotoImages.length < 2;
-  floatingPhoto.querySelector('.floating-preview-next').hidden = floatingPhotoImages.length < 2;
+  previewImage.classList.toggle('floating-landscape-crop', floatingPhotoImages[0].src === IMAGES.passLandscape);
+  nextPreviewImage.src = '';
+  nextPreviewImage.alt = '';
+  nextPreviewImage.classList.remove('visible', 'floating-landscape-crop');
   floatingPhoto.querySelector('.floating-caption').textContent = floatingPhotoImages[0].caption || `${chapter.location} · photograph`;
   positionFloatingPhoto();
+  scheduleFloatingPhotoAdvance();
 }
-function showFloatingPhotoImage(index) {
+function showFloatingPhotoImage(index, { automatic = false } = {}) {
   if (!floatingPhotoImages[index]) return;
-  floatingPhotoIndex = index;
   const image = floatingPhotoImages[index];
-  const previewImage = floatingPhoto.querySelector('.floating-preview-image');
-  previewImage.src = image.src;
-  previewImage.alt = image.alt;
-  floatingPhoto.querySelector('.floating-caption').textContent = image.caption || `${floatingPhotoChapter.location} · photograph`;
+  const currentPreviewImage = floatingPhoto.querySelector('.floating-preview-image-current');
+  const nextPreviewImage = floatingPhoto.querySelector('.floating-preview-image-next');
+  const transitionToken = ++floatingPhotoTransitionToken;
+  const preload = new Image();
+  preload.onload = () => {
+    if (transitionToken !== floatingPhotoTransitionToken) return;
+    nextPreviewImage.src = image.src;
+    nextPreviewImage.alt = image.alt;
+    nextPreviewImage.classList.toggle('floating-landscape-crop', image.src === IMAGES.passLandscape);
+    requestAnimationFrame(() => nextPreviewImage.classList.add('visible'));
+    setTimeout(() => {
+      if (transitionToken !== floatingPhotoTransitionToken) return;
+      floatingPhotoIndex = index;
+      currentPreviewImage.src = image.src;
+      currentPreviewImage.alt = image.alt;
+      currentPreviewImage.classList.toggle('floating-landscape-crop', image.src === IMAGES.passLandscape);
+      nextPreviewImage.classList.remove('visible');
+      floatingPhoto.querySelector('.floating-caption').textContent = image.caption || `${floatingPhotoChapter.location} · photograph`;
+      scheduleFloatingPhotoAdvance();
+    }, 620);
+  };
+  preload.src = image.src;
+  if (!automatic) scheduleFloatingPhotoAdvance();
 }
+let floatingPositionFrame = null;
 function positionFloatingPhoto() {
+  if (floatingPositionFrame) return;
+  floatingPositionFrame = requestAnimationFrame(() => {
+    floatingPositionFrame = null;
+    positionFloatingPhotoNow();
+  });
+}
+function positionFloatingPhotoNow() {
   const placement = HIMACHAL_LOCATIONS[floatingPhotoChapter?.id]?.placement
     || document.querySelector('#photo-placement')?.value;
   if (!floatingPhotoChapter || placement !== 'geographic') return;
@@ -1962,26 +2200,11 @@ function positionFloatingPhoto() {
   floatingPhoto.style.top = `${chosen.top}px`;
 }
 floatingPhoto.addEventListener('click', (event) => {
-  const previous = event.target.closest('.floating-preview-previous');
-  const next = event.target.closest('.floating-preview-next');
-  if (previous || next) {
-    event.stopPropagation();
-    const direction = next ? 1 : -1;
-    showFloatingPhotoImage((floatingPhotoIndex + direction + floatingPhotoImages.length) % floatingPhotoImages.length);
-    return;
-  }
   if (floatingPhotoChapter && floatingPhotoImages.length) openImageViewer(floatingPhotoImages, floatingPhotoIndex);
 });
-['.floating-preview-previous', '.floating-preview-next'].forEach((selector) => {
-  floatingPhoto.querySelector(selector).addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      event.stopPropagation();
-      const direction = selector.includes('next') ? 1 : -1;
-      showFloatingPhotoImage((floatingPhotoIndex + direction + floatingPhotoImages.length) % floatingPhotoImages.length);
-    }
-  });
-});
+floatingPhoto.addEventListener('pointerenter', pauseFloatingPhoto);
+floatingPhoto.addEventListener('pointerdown', pauseFloatingPhoto);
+floatingPhoto.addEventListener('pointerup', resumeFloatingPhoto);
 floatingPhoto.addEventListener('pointermove', (event) => {
   if (event.pointerType === 'touch') return;
   const bounds = floatingPhoto.getBoundingClientRect();
@@ -1993,6 +2216,7 @@ floatingPhoto.addEventListener('pointermove', (event) => {
   floatingPhoto.style.setProperty('--photo-tilt-y', `${x * 2.2}deg`);
 });
 floatingPhoto.addEventListener('pointerleave', () => {
+  resumeFloatingPhoto();
   floatingPhoto.style.setProperty('--photo-x', '0px');
   floatingPhoto.style.setProperty('--photo-y', '0px');
   floatingPhoto.style.setProperty('--photo-tilt-x', '0deg');
@@ -2123,6 +2347,7 @@ legend.innerHTML = `
   <div class="legend-item"><span class="legend-destination legend-winter-destination">●</span><span>Winter Grazing Destinations</span></div>
   <div class="legend-item"><span class="legend-route legend-route-summer"></span><span>Summer Migratory Route</span></div>
   <div class="legend-item"><span class="legend-route legend-route-winter"></span><span>Winter Migratory Route</span></div>
+  <div class="legend-item"><span class="legend-gadderan"></span><span>Gadderan Boundary</span></div>
   <div class="legend-item"><span class="legend-protected"></span><span>Kugti Wildlife Sanctuary</span></div>
 `;
 
@@ -2710,6 +2935,16 @@ function routeColorAtProgress(progress) {
 function revealedRouteGradient(start, end, season = 'summer', winterOnly = false) {
   const from = Math.max(0, Math.min(1, start));
   const to = Math.max(from, Math.min(1, end));
+  if (winterOnly) {
+    const revealEdge = Math.max(0, from - 0.001);
+    return lineProgressGradient([
+      [0, 'rgba(91, 76, 56, 0)'],
+      [revealEdge, 'rgba(91, 76, 56, 0)'],
+      [from, WINTER_ROUTE_COLOR],
+      [to, WINTER_ROUTE_COLOR],
+      [1, WINTER_ROUTE_COLOR]
+    ]);
+  }
   if (season === 'summer') {
     const stops = [
       [0, 'rgba(91, 76, 56, 0)'],
@@ -2728,15 +2963,6 @@ function revealedRouteGradient(start, end, season = 'summer', winterOnly = false
   const blend = 0.035;
   const winterStart = Math.min(transition, to);
   const revealEdge = Math.max(0, from - 0.001);
-  if (winterOnly) {
-    return lineProgressGradient([
-      [0, 'rgba(91, 76, 56, 0)'],
-      [revealEdge, 'rgba(91, 76, 56, 0)'],
-      [from, WINTER_ROUTE_COLOR],
-      [to, WINTER_ROUTE_COLOR],
-      [1, WINTER_ROUTE_COLOR]
-    ]);
-  }
   const stops = [
     [0, 'rgba(91, 76, 56, 0)'],
     [revealEdge, 'rgba(91, 76, 56, 0)'],
@@ -2841,7 +3067,9 @@ function setRouteProgressPaint(
   );
 
   const gradient = fullRouteOverviewActive
-    ? fullRouteOverviewGradient()
+    ? summerOverviewRouteActive
+      ? lineProgressGradient([[0, SUMMER_ROUTE_COLOR], [1, SUMMER_ROUTE_COLOR]])
+      : fullRouteOverviewGradient()
     : revealedRouteGradient(routeStartProgress, visibleProgress, 'summer');
 
   map.setPaintProperty(
@@ -2947,7 +3175,8 @@ function updateRouteProgress(
 
   const startProgress = journeyProgress;
   const isAutumnReturn =
-  options.migrationPhase === 'autumn-return';
+  options.migrationPhase === 'autumn-return'
+  && options.summerOverview !== true;
   flockTravelDirection = isAutumnReturn ? -1 : 1;
   const season =
     options.season || 'summer';
@@ -2955,6 +3184,7 @@ function updateRouteProgress(
   suppressMiniMapFullHighlight = options.suppressFullRouteHighlight === true;
   showBothMiniRoutes = options.showBothRoutes === true;
   fullRouteOverviewActive = options.fullRouteOverview === true;
+  summerOverviewRouteActive = options.summerOverview === true;
   autumnRouteWinterOnly = options.winterRouteOnly === true;
 
   if (!animateFlock) updateFlockPosition(p);
@@ -3244,11 +3474,12 @@ function updateFlockPosition(
   const markerMinimum = fullRouteOverviewActive
     ? 0
     : flockTravelDirection < 0 ? 0 : routeStartProgress;
+  const ispurEndPoint = STORY[currentStoryIndex]?.id === 'ispur';
   const markerProgress = Math.max(
     markerMinimum,
     Math.min(
       1,
-      progress + flockTravelDirection * 0.00035
+      progress + (ispurEndPoint ? 0 : flockTravelDirection * 0.00035)
     )
   );
 
@@ -3270,15 +3501,6 @@ function updateFlockPosition(
   }
 
 }
-
-function triggerFlockArrival(chapterId) {
-  if (chapterId !== 'hadsar' || !flockMarker) return;
-  const element = flockMarker.getElement();
-  element.classList.remove('flock-arrival');
-  requestAnimationFrame(() => element.classList.add('flock-arrival'));
-  setTimeout(() => element.classList.remove('flock-arrival'), 1800);
-}
-
 
 function prepareRouteCoordinates(
   routeGeoJSON
@@ -4013,24 +4235,29 @@ function updateMapVisibility() {
   // 2 Kugti
   // ...
 
+  const openingMapTransition = document.body.classList.contains('landing-active')
+    || document.body.classList.contains('initial-journey-flyin');
   const showRoute =
-    !atlasMode
+    !openingMapTransition
+    && !atlasMode
     &&
     activeStoryId === 'himachal'
     &&
     (currentStoryIndex >= 1 || STORY[currentStoryIndex]?.showFullRoute === true);
 
   const showHimachalBoundary =
-    atlasMode
-    || activeStoryId === 'himachal';
+    !openingMapTransition
+    && (atlasMode || activeStoryId === 'himachal');
   const showGadderanBoundary =
-    !atlasMode
+    !openingMapTransition
+    && !atlasMode
     && activeStoryId === 'himachal'
     && landscapeIntroductionActive;
-  const showDistrictBoundaries = atlasMode;
+  const showDistrictBoundaries = !openingMapTransition && atlasMode;
 
   const showKugtiContext =
-    !atlasMode
+    !openingMapTransition
+    && !atlasMode
     && activeStoryId === 'himachal'
     &&
     STORY[
@@ -4044,7 +4271,13 @@ function updateMapVisibility() {
       ? 'visible'
       : 'none';
 
-  if (!gadderanMapFadeStarted && showRoute && STORY[currentStoryIndex]?.showFullRoute === true) {
+  if (
+    !gadderanMapFadeStarted
+    && showRoute
+    && STORY[currentStoryIndex]?.showFullRoute === true
+    && map.getLayer('migration-route')
+    && map.getLayer('route-labels')
+  ) {
     ['migration-route', 'migration-route-highlight'].forEach((layerId) => {
       if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'line-opacity', 0);
     });
@@ -4052,6 +4285,18 @@ function updateMapVisibility() {
       if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'text-opacity', 0);
     });
     if (map.getLayer('route-point-circles')) map.setPaintProperty('route-point-circles', 'circle-opacity', 0);
+  }
+
+  if (
+    showRoute
+    && !(STORY[currentStoryIndex]?.showFullRoute === true && !gadderanMapFadeStarted)
+  ) {
+    ['migration-route', 'migration-route-highlight'].forEach((layerId) => {
+      if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'line-opacity', 1);
+    });
+    ['route-labels', 'route-points'].forEach((layerId) => {
+      if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'text-opacity', 1);
+    });
   }
 
   const activeRouteColor = getSeasonRouteColor(
@@ -4083,6 +4328,19 @@ function updateMapVisibility() {
   if (map.getLayer('scale-spread-points')) {
     map.setLayoutProperty('scale-spread-points', 'visibility', atlasMode ? 'visible' : 'none');
   }
+
+  const summerOverview = STORY[currentStoryIndex]?.id === 'return-journey';
+  const summerPointFilter = ['any',
+    ['==', ['get', '2_SEASONs'], 'SUMMER'],
+    ['==', ['get', '2_SEASONs'], 'SUMMER_TRANSIT']
+  ];
+  const excludedRoutePointFilter = ['!', ['in', ['downcase', ['get', 'story_name']], ['literal', ['lagru', 'kalapani']]]];
+  const routePointFilter = summerOverview
+    ? ['all', summerPointFilter, excludedRoutePointFilter]
+    : excludedRoutePointFilter;
+  ['route-labels', 'route-points', 'route-point-circles'].forEach((layerId) => {
+    if (map.getLayer(layerId)) map.setFilter(layerId, routePointFilter);
+  });
 
   ['route-points', 'route-labels'].forEach((layerId) => {
     if (map.getLayer(layerId)) {
@@ -4126,14 +4384,19 @@ function updateMapVisibility() {
   ['gadderan-boundary-fill', 'gadderan-boundary-outline'].forEach((layerId) => {
     if (map.getLayer(layerId)) {
       if (showGadderanBoundary) {
-        const opacity = gadderanBoundaryRevealStarted ? (layerId.endsWith('fill') ? 0.12 : 0.9) : 0;
+        const opacity = gadderanBoundaryRevealComplete ? (layerId.endsWith('fill') ? 0.12 : 0.9) : 0;
         map.setPaintProperty(layerId, layerId.endsWith('fill') ? 'fill-opacity' : 'line-opacity', opacity);
       }
       map.setLayoutProperty(layerId, 'visibility', showGadderanBoundary ? 'visible' : 'none');
     }
   });
 
-  if (showGadderanBoundary && !gadderanBoundaryRevealStarted) {
+  if (
+    showGadderanBoundary
+    && !gadderanBoundaryRevealStarted
+    && map.getLayer('gadderan-boundary-fill')
+    && map.getLayer('gadderan-boundary-outline')
+  ) {
     gadderanBoundaryRevealStarted = true;
     revealGadderanBoundary();
   }
@@ -4256,7 +4519,9 @@ function updateMapVisibility() {
           suppressFullRouteHighlight: ['darcha', 'ispur'].includes(STORY[currentStoryIndex]?.id),
           showBothRoutes: STORY[currentStoryIndex]?.id === 'full-route',
           fullRouteOverview: STORY[currentStoryIndex]?.id === 'full-route'
-            || STORY[currentStoryIndex]?.showFullRoute === true,
+            || STORY[currentStoryIndex]?.showFullRoute === true
+            || STORY[currentStoryIndex]?.id === 'return-journey',
+          summerOverview: STORY[currentStoryIndex]?.id === 'return-journey',
           winterRouteOnly: STORY[currentStoryIndex]?.id === 'ispur'
         }
 
@@ -4264,9 +4529,34 @@ function updateMapVisibility() {
 
   }
 
-  if (!atlasMode && showRoute && STORY[currentStoryIndex]?.showFullRoute === true && !gadderanMapFadeStarted) {
+  if (
+    !atlasMode
+    && showRoute
+    && STORY[currentStoryIndex]?.showFullRoute === true
+    && !gadderanMapFadeStarted
+    && map.getLayer('migration-route')
+    && map.getLayer('route-labels')
+  ) {
     gadderanMapFadeStarted = true;
-    fadeGadderanMapLayers();
+    const openingRouteLayers = [
+      'route-points',
+      'route-point-circles',
+      'route-labels',
+      'migration-route',
+      'migration-route-highlight'
+    ];
+    openingRouteLayers.forEach((layerId) => {
+      if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', 'none');
+    });
+    if (route3dLayer) route3dLayer.setVisible(false);
+    requestAnimationFrame(() => {
+      if (atlasMode || STORY[currentStoryIndex]?.showFullRoute !== true) return;
+      openingRouteLayers.forEach((layerId) => {
+        if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', 'visible');
+      });
+      if (route3dLayer) route3dLayer.setVisible(true);
+      fadeGadderanMapLayers();
+    });
   }
 
 }
@@ -4274,23 +4564,34 @@ function updateMapVisibility() {
 function fadeGadderanMapLayers() {
   if (gadderanMapFadeFrame) cancelAnimationFrame(gadderanMapFadeFrame);
   const startedAt = performance.now();
-  const duration = 1400;
-  const pointOpacity = [
-    'match', ['downcase', ['get', 'story_name']],
-    'bharmour', 0,
-    1
-  ];
+  const duration = 2800;
   const animate = (now) => {
     const progress = Math.min(1, (now - startedAt) / duration);
     const eased = progress * progress * (3 - 2 * progress);
+    const labelReveal = (start) => Math.max(0, Math.min(1, (progress - start) / 0.18)) * eased;
+    const staggeredLabelOpacity = [
+      'match', ['downcase', ['get', 'story_name']],
+      'bharmour', labelReveal(0.08),
+      'holi', labelReveal(0.3),
+      'kugti', labelReveal(0.5),
+      'kugti jot', labelReveal(0.5),
+      labelReveal(0.72)
+    ];
+    const staggeredPointOpacity = [
+      'match', ['downcase', ['get', 'story_name']],
+      'bharmour', labelReveal(0.08),
+      'holi', labelReveal(0.3),
+      'kugti', labelReveal(0.5),
+      'kugti jot', labelReveal(0.5),
+      labelReveal(0.72)
+    ];
     ['migration-route', 'migration-route-highlight'].forEach((layerId) => {
       if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'line-opacity', eased * (layerId.endsWith('highlight') ? 0.9 : 1));
     });
-    ['route-labels', 'route-points'].forEach((layerId) => {
-      if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'text-opacity', eased);
-    });
+    if (map.getLayer('route-labels')) map.setPaintProperty('route-labels', 'text-opacity', staggeredLabelOpacity);
+    if (map.getLayer('route-points')) map.setPaintProperty('route-points', 'text-opacity', eased);
     if (map.getLayer('route-point-circles')) {
-      map.setPaintProperty('route-point-circles', 'circle-opacity', progress === 1 ? pointOpacity : eased);
+      map.setPaintProperty('route-point-circles', 'circle-opacity', staggeredPointOpacity);
     }
     if (progress < 1) {
       gadderanMapFadeFrame = requestAnimationFrame(animate);
@@ -4302,29 +4603,43 @@ function fadeGadderanMapLayers() {
 }
 
 function fadeGadderanBoundary() {
+  if (gadderanBoundaryFrame) cancelAnimationFrame(gadderanBoundaryFrame);
+  gadderanBoundaryFrame = null;
+  gadderanBoundaryRevealComplete = false;
   const startedAt = performance.now();
-  const duration = 900;
+  const duration = 1800;
   const animate = (now) => {
     const progress = Math.min(1, (now - startedAt) / duration);
     const eased = 1 - (progress * progress * (3 - 2 * progress));
     if (map.getLayer('gadderan-boundary-fill')) map.setPaintProperty('gadderan-boundary-fill', 'fill-opacity', eased * 0.12);
     if (map.getLayer('gadderan-boundary-outline')) map.setPaintProperty('gadderan-boundary-outline', 'line-opacity', eased * 0.9);
-    if (progress < 1) requestAnimationFrame(animate);
+    if (progress < 1) {
+      gadderanBoundaryFrame = requestAnimationFrame(animate);
+    } else {
+      gadderanBoundaryFrame = null;
+    }
   };
-  requestAnimationFrame(animate);
+  gadderanBoundaryFrame = requestAnimationFrame(animate);
 }
 
 function revealGadderanBoundary() {
+  if (gadderanBoundaryFrame) cancelAnimationFrame(gadderanBoundaryFrame);
+  gadderanBoundaryRevealComplete = false;
   const startedAt = performance.now();
-  const duration = 1100;
+  const duration = 2200;
   const animate = (now) => {
     const progress = Math.min(1, (now - startedAt) / duration);
     const eased = progress * progress * (3 - 2 * progress);
     if (map.getLayer('gadderan-boundary-fill')) map.setPaintProperty('gadderan-boundary-fill', 'fill-opacity', eased * 0.12);
     if (map.getLayer('gadderan-boundary-outline')) map.setPaintProperty('gadderan-boundary-outline', 'line-opacity', eased * 0.9);
-    if (progress < 1) requestAnimationFrame(animate);
+    if (progress < 1) {
+      gadderanBoundaryFrame = requestAnimationFrame(animate);
+    } else {
+      gadderanBoundaryFrame = null;
+      gadderanBoundaryRevealComplete = true;
+    }
   };
-  requestAnimationFrame(animate);
+  gadderanBoundaryFrame = requestAnimationFrame(animate);
 }
 
 
@@ -4567,12 +4882,34 @@ async function simpleCameraMove(
 // MIGRATION TRAVEL CAMERA
 // ============================================================
 
+function chapterDistanceKilometres(fromChapter, toChapter) {
+  if (!fromChapter?.center || !toChapter?.center) return 0;
+  const toRadians = (value) => value * Math.PI / 180;
+  const latitudeOne = toRadians(fromChapter.center[1]);
+  const latitudeTwo = toRadians(toChapter.center[1]);
+  const latitudeDelta = latitudeTwo - latitudeOne;
+  const longitudeDelta = toRadians(toChapter.center[0] - fromChapter.center[0]);
+  const a = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(latitudeOne) * Math.cos(latitudeTwo) * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function adaptiveTravelDuration(fromChapter, toChapter, base = 2600) {
+  const distance = chapterDistanceKilometres(fromChapter, toChapter);
+  const zoomDelta = Math.abs((toChapter.zoom || 0) - (fromChapter.zoom || 0));
+  const pitchDelta = Math.abs((toChapter.pitch || 0) - (fromChapter.pitch || 0));
+  return Math.max(2800, Math.min(5600, Math.round(
+    base + Math.min(2600, distance * 45) + zoomDelta * 450 + pitchDelta * 18
+  )));
+}
+
 function getTravelCamera(
 
   fromIndex,
   toIndex
 ) {const fromId = STORY[fromIndex]?.id;
 const toId = STORY[toIndex]?.id;
+  const adaptiveDuration = adaptiveTravelDuration(STORY[fromIndex], STORY[toIndex]);
 
   // Bharmour → Kugti
 
@@ -4682,10 +5019,10 @@ if (
       52,
 
     duration1:
-      1000,
+      Math.round(adaptiveDuration * 0.42),
 
     duration2:
-      1900
+      adaptiveDuration - Math.round(adaptiveDuration * 0.42)
 
   };
 
@@ -4941,6 +5278,7 @@ async function enterStateCaseStudy(caseStudy) {
   activeElevationRange =
     storyConfig.elevationRange || ELEVATION_RANGES.himachal;
   updateProgressStopsForStory();
+  prefetchChapterTiles(STORY[1]);
 
 
   disableMapInteraction();
@@ -4952,6 +5290,7 @@ async function enterStateCaseStudy(caseStudy) {
   atlasHome.classList.add('landscape-fading');
 
 
+  document.body.classList.add('initial-journey-flyin');
   document.body.classList.add(
     'case-study-active'
   );
@@ -4987,6 +5326,7 @@ async function enterStateCaseStudy(caseStudy) {
     bharmourIntroShown = false;
     gadderanMapFadeStarted = false;
     gadderanBoundaryRevealStarted = false;
+    gadderanBoundaryRevealComplete = false;
     landscapeIntroductionActive = true;
     document.body.classList.add('initial-journey-flyin');
     document.body.classList.add('landscape-introduction');
@@ -5085,6 +5425,9 @@ async function returnToAtlas() {
 
   cameraAnimating =
     true;
+
+  closeGuide();
+  hideContinuationPrompt();
 
   stopNarration();
 
@@ -5263,6 +5606,11 @@ async function goToChapter(
     STORY[
       destinationIndex
     ];
+  prefetchTransitionPathTiles(STORY[previousIndex], destination);
+  prefetchChapterTiles(destination);
+  prefetchChapterTiles(STORY[destinationIndex + 1]);
+  closeGuide();
+  hideContinuationPrompt();
   if (destinationIndex >= 1) initializeMiniMap();
   const enteringBharmourFromLandscape = landscapeIntroductionActive && destination.id === 'bharmour';
 
@@ -5380,7 +5728,8 @@ if (Number.isFinite(targetProgress)) {
       season: getChapterSeason(destination),
       suppressFullRouteHighlight: ['darcha', 'ispur'].includes(destination.id),
        showBothRoutes: destination.id === 'full-route',
-        fullRouteOverview: destination.id === 'full-route',
+       fullRouteOverview: destination.id === 'full-route' || destination.id === 'return-journey',
+        summerOverview: destination.id === 'return-journey',
         winterRouteOnly: destination.id === 'ispur',
         animateFlock: !snapFlockToBharmour
     }
@@ -5399,7 +5748,8 @@ if (Number.isFinite(targetProgress)) {
       season: getChapterSeason(destination),
       suppressFullRouteHighlight: ['darcha', 'ispur'].includes(destination.id),
       showBothRoutes: destination.id === 'full-route',
-          fullRouteOverview: destination.id === 'full-route',
+          fullRouteOverview: destination.id === 'full-route' || destination.id === 'return-journey',
+          summerOverview: destination.id === 'return-journey',
           winterRouteOnly: destination.id === 'ispur',
           animateFlock: !snapFlockToBharmour
     }
@@ -5498,7 +5848,6 @@ if (Number.isFinite(targetProgress)) {
       destinationIndex;
 
 
-    triggerFlockArrival(destination.id);
     updateMapVisibility();
 
     document.body.classList.remove('landscape-to-bharmour');
@@ -5547,6 +5896,69 @@ if (Number.isFinite(targetProgress)) {
 // The user must deliberately choose a case study first.
 // ============================================================
 
+function touchStartsOnControl(target) {
+  return Boolean(target?.closest(
+    '#journey-guide, #journey-continuation-prompt, button, select, input, .maplibregl-ctrl, .map-toolbox'
+  ));
+}
+
+function handleTouchStart(event) {
+  if (atlasMode || exhibitionMode === 'explore' || event.touches.length !== 1 || touchStartsOnControl(event.target)) return;
+  const touch = event.touches[0];
+  touchNavigationStart = { x: touch.clientX, y: touch.clientY };
+  touchNavigationCamera = {
+    center: map.getCenter().toArray(),
+    zoom: map.getZoom(),
+    pitch: map.getPitch(),
+    bearing: map.getBearing()
+  };
+  touchNavigationAxis = null;
+  touchNavigationHandled = false;
+}
+
+function handleTouchMove(event) {
+  if (!touchNavigationStart || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  const deltaX = touch.clientX - touchNavigationStart.x;
+  const deltaY = touch.clientY - touchNavigationStart.y;
+  if (!touchNavigationAxis && Math.max(Math.abs(deltaX), Math.abs(deltaY)) > 18) {
+    touchNavigationAxis = Math.abs(deltaY) > Math.abs(deltaX) * 1.15 ? 'vertical' : 'map';
+    if (touchNavigationAxis === 'vertical') {
+      hideContinuationPrompt();
+      map.dragPan.disable();
+      map.jumpTo(touchNavigationCamera);
+    }
+  }
+  if (touchNavigationAxis === 'vertical') event.preventDefault();
+}
+
+function handleTouchEnd(event) {
+  if (!touchNavigationStart) return;
+  const touch = event.changedTouches[0];
+  const deltaY = touch ? touch.clientY - touchNavigationStart.y : 0;
+  const shouldNavigate = touchNavigationAxis === 'vertical'
+    && Math.abs(deltaY) > 45
+    && !touchNavigationHandled
+    && !scrollLocked
+    && !cameraAnimating;
+  touchNavigationHandled = true;
+  touchNavigationStart = null;
+  touchNavigationAxis = null;
+  if (shouldNavigate) {
+    scrollLocked = true;
+    const direction = deltaY < 0 ? 1 : -1;
+    const nextIndex = Math.max(0, Math.min(STORY.length - 1, currentStoryIndex + direction));
+    if (nextIndex !== currentStoryIndex) goToChapter(nextIndex);
+    setTimeout(() => { scrollLocked = false; }, 750);
+  } else if (!cameraAnimating) {
+    map.dragPan.enable();
+  }
+}
+
+window.addEventListener('touchstart', handleTouchStart, { passive: true, capture: true });
+window.addEventListener('touchmove', handleTouchMove, { passive: false, capture: true });
+window.addEventListener('touchend', handleTouchEnd, { passive: true, capture: true });
+
 window.addEventListener(
 
   'wheel',
@@ -5589,6 +6001,8 @@ window.addEventListener(
       setTimeout(() => { scrollLocked = false; }, 900);
       return;
     }
+
+    hideContinuationPrompt();
 
     scrollLocked =
       true;
@@ -5678,6 +6092,11 @@ map.on(
   async () => {
 
     storyReady = true;
+    if (pendingCaseStudy) {
+      const caseStudyToStart = pendingCaseStudy;
+      pendingCaseStudy = null;
+      enterStateCaseStudy(caseStudyToStart);
+    }
     try {
 
       // ======================================================
@@ -5785,12 +6204,12 @@ map.on(
         map.addLayer({
           id: 'gadderan-boundary-fill', type: 'fill', source: 'gadderan-boundary',
           layout: { visibility: 'none' },
-          paint: { 'fill-color': '#d2a55d', 'fill-opacity': 0.12 }
+          paint: { 'fill-color': '#d2a55d', 'fill-opacity': 0 }
         });
         map.addLayer({
           id: 'gadderan-boundary-outline', type: 'line', source: 'gadderan-boundary',
           layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#e0b45d', 'line-width': 2, 'line-opacity': 0.9 }
+          paint: { 'line-color': '#e0b45d', 'line-width': 2, 'line-opacity': 0 }
         });
       } catch (error) {
         console.warn('Gadderan boundary unavailable:', error);
@@ -6118,7 +6537,7 @@ map.on(
           ],
 
           'line-opacity':
-            1,
+             0,
 
           'line-gradient': [
 
@@ -6189,7 +6608,7 @@ map.on(
           ],
 
           'line-opacity':
-            0.9,
+            0,
 
           'line-gradient': [
 
@@ -6564,11 +6983,7 @@ map.on(
         layout: { visibility: 'none' },
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 2.5, 14, 4.5],
-          'circle-opacity': [
-            'match', ['downcase', ['get', 'story_name']],
-            'bharmour', 0,
-            1
-          ],
+          'circle-opacity': 0,
           'circle-color': [
             'match', ['downcase', ['get', 'story_name']],
             'darcha', '#f18700',
@@ -6580,16 +6995,6 @@ map.on(
           'circle-stroke-width': 0
         }
       });
-
-      try {
-        const scaleSpreadResponse = await fetch(SCALE_SPREAD_POINTS_URL);
-        if (!scaleSpreadResponse.ok) throw new Error(`Could not load scale/spread points: ${scaleSpreadResponse.status}`);
-        map.addSource('scale-spread-points', { type: 'geojson', data: await scaleSpreadResponse.json() });
-        // The scale/spread dataset is retained for data compatibility, but
-        // its visual layer is intentionally not rendered in this journey.
-      } catch (error) {
-        console.warn('Scale and spread points unavailable:', error);
-      }
 
       // ======================================================
       // POINT SYMBOLS
@@ -6652,7 +7057,9 @@ map.on(
             'rgba(20, 17, 13, 0.95)',
 
           'text-halo-width':
-            2
+            2,
+
+          'text-opacity': 0
 
         }
 
@@ -6759,7 +7166,9 @@ map.on(
             'rgba(20, 17, 13, 0.95)',
 
           'text-halo-width':
-            2
+            2,
+
+          'text-opacity': 0
 
         }
 

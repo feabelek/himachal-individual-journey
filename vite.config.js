@@ -20,7 +20,7 @@ function rewriteRuntimeAssetPaths() {
           const contents = fs.readFileSync(entryPath, 'utf8');
           fs.writeFileSync(
             entryPath,
-            contents.replaceAll('/data/', `${pagesBase}data/`)
+            contents.replace(/(?<!\/himachal-individual-journey)\/data\//g, `${pagesBase}data/`)
           );
         });
       };

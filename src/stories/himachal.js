@@ -62,6 +62,10 @@ export const NARRATION_AUDIO = {
     english: '/data/states/himachal/sounds/English/7. 1 What the Climb Was For.mp3',
     hindi: '/data/states/himachal/sounds/Hindi/7.1  इस चढ़ाई का मकसद.mp3'
   },
+  'return-journey': {
+    english: '/data/states/himachal/sounds/English/7. 1 What the Climb Was For.mp3',
+    hindi: '/data/states/himachal/sounds/Hindi/7.1  इस चढ़ाई का मकसद.mp3'
+  },
   'hadsar-return': {
     english: '/data/states/himachal/sounds/English/8. Coming Down.mp3',
     hindi: '/data/states/himachal/sounds/Hindi/8. नीचे उतरते हुए.mp3'
@@ -192,7 +196,7 @@ export const STORY = [
     { image: IMAGES.market, imageCaptions: ['This is where I trade my sheep. Animals have been bought and sold at Galua Tikkar for generations! The earnings carry us through winter and pay for our migration.'], imageCredits: ['Illustration: Bharat Bhandari'] }),
   chapter('sullah-dheeral-thural', 'Sullah, Dheeral and Thural', 'A Night, Maybe Two',
     'While on the winter migration, padav, our traditional halting place, is a day or two, depending on grass, water and safety. Plantations and farms have taken over old grazing grounds, and increasing theft of our sheep and goats keeps us moving. Oof, winters!',
-    { migrationPhase: 'autumn-return', center: [76.440984, 32.005587], zoom: 12.48, pitch: 22.48, bearing: -104.32, routeStop: [76.44270766632877, 31.94162869120387] },
+    { migrationPhase: 'autumn-return', center: [76.453284, 32.008843], zoom: 11.751, pitch: 22.48, bearing: -104.32, routeStop: [76.44270766632877, 31.94162869120387] },
     { image: IMAGES.halts, imageCaptions: ['While on the winter migration, padav, our traditional halting place, is a day or two, depending on grass, water and safety. Plantations and farms have taken over old grazing grounds, and increasing theft of our sheep and goats keeps us moving. Oof, winters!'], imageCredits: ['Illustration: Bharat Bhandari'] }),
   chapter('dehra-gopipur', 'Dehra Gopipur', 'Crossing the Water',
     'It is easy here for the flocks to cross the Beas in Kangra with its wide open banks. Up in the high mountains the water is cold, the current strong, and the animals struggle. Here the crossing is over a concrete bridge.',
